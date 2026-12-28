@@ -89,8 +89,8 @@ export function parseJpegSegments(bytes: Uint8Array): BinaryChunkInfo[] {
       break;
     }
 
-    // Standalone markers without length fields (RST0-RST7, TEM, SOI)
-    if ((marker >= 0xd0 && marker <= 0xd8) || marker === 0x01) {
+    // Standalone markers without length fields (RST0-RST7, TEM, SOI) and byte-stuffed 0x00
+    if ((marker >= 0xd0 && marker <= 0xd8) || marker === 0x01 || marker === 0x00) {
       continue;
     }
 

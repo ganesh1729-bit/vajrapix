@@ -191,7 +191,9 @@ function extractGps(raw: Record<string, unknown>): GpsCoordinates | undefined {
     typeof lat !== 'number' ||
     typeof lng !== 'number' ||
     !Number.isFinite(lat) ||
-    !Number.isFinite(lng)
+    !Number.isFinite(lng) ||
+    Math.abs(lat) > 90 ||
+    Math.abs(lng) > 180
   ) {
     return undefined;
   }
@@ -200,11 +202,14 @@ function extractGps(raw: Record<string, unknown>): GpsCoordinates | undefined {
       ? raw.GPSAltitude
       : undefined;
 
+  const roundedLat = Number(lat.toFixed(6)) || 0;
+  const roundedLng = Number(lng.toFixed(6)) || 0;
+
   return {
-    latitude: Number(lat.toFixed(6)),
-    longitude: Number(lng.toFixed(6)),
-    altitude: alt !== undefined ? Number(alt.toFixed(2)) : undefined,
-    googleMapsUrl: `https://www.google.com/maps?q=${lat.toFixed(6)},${lng.toFixed(6)}`,
+    latitude: roundedLat,
+    longitude: roundedLng,
+    altitude: alt !== undefined ? Number(alt.toFixed(2)) || 0 : undefined,
+    googleMapsUrl: `https://www.google.com/maps?q=${roundedLat.toFixed(6)},${roundedLng.toFixed(6)}`,
   };
 }
 

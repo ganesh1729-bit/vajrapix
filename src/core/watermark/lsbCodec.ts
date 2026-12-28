@@ -142,6 +142,10 @@ export async function encodeLsbWatermark(
   src: RawPixelBuffer,
   opts: LsbEncodeOpts
 ): Promise<LsbEncodeResult> {
+  if (opts.message.length === 0) {
+    throw new Error('Watermark message cannot be empty.');
+  }
+
   const bitsPerChannel: 1 | 2 = opts.bitsPerChannel ?? 1;
   const trimmedPass = opts.passphrase?.trim() ?? '';
   const isEncrypted = trimmedPass.length > 0;
@@ -190,7 +194,7 @@ export async function encodeLsbWatermark(
 }
 
 /**
- * Auto-detects (1-bit or 2-bit) and decodes any PixelVault LSB hidden watermark.
+ * Auto-detects (1-bit or 2-bit) and decodes any Vajrapix LSB hidden watermark.
  */
 export async function decodeLsbWatermark(
   src: RawPixelBuffer,

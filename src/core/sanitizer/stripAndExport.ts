@@ -20,25 +20,32 @@ export function computeTargetDimensions(
   srcHeight: number,
   resize?: ResizeOptions
 ): ImageDimensions {
-  if (!resize || (!resize.maxWidth && !resize.maxHeight)) {
-    return { width: srcWidth, height: srcHeight };
+  if (!Number.isFinite(srcWidth) || !Number.isFinite(srcHeight) || srcWidth <= 0 || srcHeight <= 0) {
+    throw new Error('Source image dimensions must be positive numbers.');
   }
 
-  const maxW = resize.maxWidth ?? srcWidth;
-  const maxH = resize.maxHeight ?? srcHeight;
+  const cleanSrcW = Math.max(1, Math.round(srcWidth));
+  const cleanSrcH = Math.max(1, Math.round(srcHeight));
+
+  if (!resize || (!resize.maxWidth && !resize.maxHeight)) {
+    return { width: cleanSrcW, height: cleanSrcH };
+  }
+
+  const maxW = resize.maxWidth !== undefined ? Math.max(1, resize.maxWidth) : cleanSrcW;
+  const maxH = resize.maxHeight !== undefined ? Math.max(1, resize.maxHeight) : cleanSrcH;
   const maintain = resize.maintainAspectRatio !== false;
 
   if (!maintain) {
     return {
-      width: Math.max(1, Math.round(Math.min(srcWidth, maxW))),
-      height: Math.max(1, Math.round(Math.min(srcHeight, maxH))),
+      width: Math.max(1, Math.round(Math.min(cleanSrcW, maxW))),
+      height: Math.max(1, Math.round(Math.min(cleanSrcH, maxH))),
     };
   }
 
-  const scale = Math.min(1, maxW / srcWidth, maxH / srcHeight);
+  const scale = Math.min(1, maxW / cleanSrcW, maxH / cleanSrcH);
   return {
-    width: Math.max(1, Math.round(srcWidth * scale)),
-    height: Math.max(1, Math.round(srcHeight * scale)),
+    width: Math.max(1, Math.round(cleanSrcW * scale)),
+    height: Math.max(1, Math.round(cleanSrcH * scale)),
   };
 }
 

@@ -99,6 +99,10 @@ export function computeFftSpectrum(
   boost = 1.25,
   maxSize = 512
 ): RawPixelBuffer {
+  if (src.width <= 0 || src.height <= 0) {
+    throw new Error('Cannot compute FFT spectrum on empty image dimensions.');
+  }
+
   const cap = highestPowerOf2(Math.max(64, Math.min(1024, maxSize)));
   const minDim = Math.min(src.width, src.height);
   const size = Math.min(cap, Math.max(64, highestPowerOf2(minDim)));

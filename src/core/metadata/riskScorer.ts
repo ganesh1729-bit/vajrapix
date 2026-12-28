@@ -21,6 +21,12 @@ const IDENTITY_KEYS = [
   'HostComputer',
 ];
 
+function hasNonEmptyTag(raw: Record<string, unknown>, key: string): boolean {
+  const val = raw[key];
+  if (typeof val === 'string') return val.trim().length > 0;
+  return Boolean(val);
+}
+
 /**
  * Evaluates extracted metadata and produces a deterministic 0-100 risk score
  * along with plain-English findings for the Inspector UI.
@@ -56,7 +62,7 @@ export function scorePrivacyRisk(meta: ParsedMetadata): PrivacyRiskReport {
     });
   }
 
-  const foundSerial = SERIAL_KEYS.find((k) => Boolean(meta.rawTags[k]));
+  const foundSerial = SERIAL_KEYS.find((k) => hasNonEmptyTag(meta.rawTags, k));
   if (foundSerial) {
     score += 25;
     findings.push({
@@ -90,7 +96,7 @@ export function scorePrivacyRisk(meta: ParsedMetadata): PrivacyRiskReport {
     });
   }
 
-  const identityKey = IDENTITY_KEYS.find((k) => Boolean(meta.rawTags[k]));
+  const identityKey = IDENTITY_KEYS.find((k) => hasNonEmptyTag(meta.rawTags, k));
   if (identityKey) {
     score += 20;
     findings.push({
@@ -128,11 +134,11 @@ export function scorePrivacyRisk(meta: ParsedMetadata): PrivacyRiskReport {
     });
   }
 
-  const clampedScore = Math.min(100, score);
+  const clampedScore = Math.min(100, Math.max(0, score));
   let level: RiskLevel = 'safe';
   if (clampedScore >= 45) {
     level = 'high';
-  } else if (clampedScore >= 15 || meta.totalTagCount > 0) {
+  } else if (clampedScore >= 15 || meta.totalTagCount > 0 || findings.length > 0) {
     level = 'caution';
   }
 
@@ -141,7 +147,10 @@ export function scorePrivacyRisk(meta: ParsedMetadata): PrivacyRiskReport {
     summary =
       'High privacy exposure: sensitive personal or location data is embedded in this file. Sanitize before sharing.';
   } else if (level === 'caution') {
-    summary = `${meta.totalTagCount} metadata tag(s) detected. No GPS found, but device or software traces remain.`;
+    summary =
+      meta.totalTagCount > 0
+        ? `${meta.totalTagCount} metadata tag(s) detected. No GPS found, but device or software traces remain.`
+        : 'Privacy-relevant binary chunks detected in file headers. Sanitize before sharing.';
   } else {
     summary = 'Clean file headers: no personal metadata, GPS coordinates, or hidden thumbnails detected.';
   }

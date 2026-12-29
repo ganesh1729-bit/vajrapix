@@ -3,6 +3,13 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+// The plugin's inline file handler type only declares action and accept.
+const vaultFileHandler = {
+  action: '/',
+  accept: { 'application/x-vajrapix-vault': ['.vj'] },
+  icons: [{ src: '/vj-file-256x256.png', sizes: '256x256', type: 'image/png' }],
+};
+
 export default defineConfig({
   plugins: [
     react(),
@@ -17,14 +24,15 @@ export default defineConfig({
         display: 'standalone',
         start_url: '/',
         scope: '/',
-        icons: [{ src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml' }],
-        file_handlers: [{
-          action: '/',
-          accept: { 'application/x-vajrapix-vault': ['.vj'] },
-        }],
+        icons: [
+          { src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml' },
+          { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+        ],
+        file_handlers: [vaultFileHandler],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,wasm,woff,woff2,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,wasm,woff,woff2,webmanifest}'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       },
     }),

@@ -1,12 +1,220 @@
+@import "@fontsource/plus-jakarta-sans/400.css";
+@import "@fontsource/plus-jakarta-sans/500.css";
+@import "@fontsource/plus-jakarta-sans/600.css";
+@import "@fontsource/plus-jakarta-sans/700.css";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+@import "@fontsource/jetbrains-mono/600.css";
 @import "tailwindcss";
 
-@theme {
-  --color-surface-0: #0a0a0c;
-  --color-surface-1: #131317;
-  --color-surface-2: #1c1c22;
-  --color-border-subtle: #2a2a33;
-  --color-accent: #10b981;       /* High-contrast emerald for "Verified Clean" */
-  --color-warning: #f59e0b;      /* Amber for metadata caution */
-  --color-danger: #ef4444;       /* Red for GPS / leaked thumbnail */
+/* ── Runtime Theme Variables (Warm Paper Light default) ── */
+:root {
+  --surface-0: #f3f1ea;
+  --surface-1: #f3f1ea;
+  --surface-2: #e8e4da;
+  --surface-canvas: #16161a;
+  --surface-paper-stage: #fbfaf6;
+
+  --ink-primary: #111113;
+  --ink-secondary: #5c5852;
+  --ink-muted: #858077;
+
+  --border-ink: #18181b;
+  --border-subtle: #d4cfc4;
+  --shadow-offset: #78736a;
+
+  --accent: #10b981;
+  --accent-hover: #0ea572;
+  --accent-ink: #09090b;
+  --accent-soft: #d1fae5;
+
+  --warning: #d97706;
+  --warning-soft: #fef3c7;
+
+  --danger: #dc2626;
+  --danger-soft: #fee2e2;
+
+  --checker-a: #e2ded3;
+  --checker-b: #f7f5ef;
+}
+
+/* ── Optional Obsidian Ink Dark Theme (ideal for bit-plane & FFT forensics) ── */
+[data-theme="dark"] {
+  --surface-0: #0f0f12;
+  --surface-1: #151519;
+  --surface-2: #1f1f26;
+  --surface-canvas: #09090b;
+  --surface-paper-stage: #f3f1ea;
+
+  --ink-primary: #f4f4f5;
+  --ink-secondary: #a1a1aa;
+  --ink-muted: #71717a;
+
+  --border-ink: #3f3f46;
+  --border-subtle: #27272a;
+  --shadow-offset: #050507;
+
+  --accent: #10b981;
+  --accent-hover: #14c98d;
+  --accent-ink: #09090b;
+  --accent-soft: #064e3b;
+
+  --warning: #f59e0b;
+  --warning-soft: #451a03;
+
+  --danger: #ef4444;
+  --danger-soft: #450a0a;
+
+  --checker-a: #1e1e24;
+  --checker-b: #2b2b34;
+}
+
+/* ── Semantic Tailwind v4 Tokens (inline so CSS vars switch live) ── */
+@theme inline {
+  --color-surface-0: var(--surface-0);
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-surface-canvas: var(--surface-canvas);
+  --color-surface-paper-stage: var(--surface-paper-stage);
+
+  --color-ink-primary: var(--ink-primary);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-ink-muted: var(--ink-muted);
+
+  --color-border-ink: var(--border-ink);
+  --color-border-subtle: var(--border-subtle);
+  --color-shadow-offset: var(--shadow-offset);
+
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+
+  --radius-panel: 1.5rem;
+  --radius-table: 1.25rem;
+  --radius-control: 9999px;
+  --radius-checkbox: 0.375rem;
+
+  --shadow-tactile: 2px 3px 0px 0px var(--shadow-offset);
+  --shadow-tactile-sm: 1.5px 2px 0px 0px var(--shadow-offset);
+
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+/* ── Base Editorial Defaults ── */
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    background-color: var(--surface-0);
+    color: var(--ink-primary);
+    font-family: var(--font-sans);
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+
+  ::selection {
+    background-color: var(--accent);
+    color: var(--accent-ink);
+  }
+}
+
+/* ── Tactile Hardware-Press Utility ── */
+.tactile-press {
+  box-shadow: 2px 3px 0px 0px var(--shadow-offset);
+  transition: transform 90ms ease, box-shadow 90ms ease, background-color 120ms ease;
+}
+
+.tactile-press:hover:not(:disabled) {
+  transform: translate(-0.5px, -0.5px);
+  box-shadow: 2.5px 3.5px 0px 0px var(--shadow-offset);
+}
+
+.tactile-press:active:not(:disabled) {
+  transform: translate(1.5px, 2px);
+  box-shadow: 0px 0px 0px 0px var(--shadow-offset);
+}
+
+.tactile-press-sm {
+  box-shadow: 1.5px 2px 0px 0px var(--shadow-offset);
+  transition: transform 80ms ease, box-shadow 80ms ease, background-color 120ms ease;
+}
+
+.tactile-press-sm:active:not(:disabled) {
+  transform: translate(1px, 1.5px);
+  box-shadow: 0px 0px 0px 0px var(--shadow-offset);
+}
+
+/* ── Transparency Checkerboard Stage Backdrop ── */
+.stage-checkerboard {
+  background-color: var(--checker-b);
+  background-image: conic-gradient(
+    var(--checker-a) 90deg,
+    var(--checker-b) 90deg 180deg,
+    var(--checker-a) 180deg 270deg,
+    var(--checker-b) 270deg
+  );
+  background-size: 20px 20px;
+}
+
+/* ── Tactile Range Slider ── */
+input[type="range"].tactile-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 8px;
+  border-radius: 9999px;
+  border: 1px solid var(--border-ink);
+  background: var(--surface-2);
+  outline: none;
+  cursor: pointer;
+}
+
+input[type="range"].tactile-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: var(--accent);
+  border: 1px solid var(--border-ink);
+  box-shadow: 1.5px 2px 0px 0px var(--shadow-offset);
+  cursor: pointer;
+  transition: transform 80ms ease, box-shadow 80ms ease;
+}
+
+input[type="range"].tactile-range::-webkit-slider-thumb:active {
+  transform: translate(1px, 1.5px);
+  box-shadow: 0px 0px 0px 0px var(--shadow-offset);
+}
+
+input[type="range"].tactile-range::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: var(--accent);
+  border: 1px solid var(--border-ink);
+  box-shadow: 1.5px 2px 0px 0px var(--shadow-offset);
+  cursor: pointer;
+}
+
+/* ── Numeric Tabular Discipline ── */
+.tabular-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Crisp Custom Scrollbar for Tool Panels ── */
+.editorial-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-subtle) transparent;
 }

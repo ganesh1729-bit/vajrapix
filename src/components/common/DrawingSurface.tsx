@@ -1,4 +1,6 @@
-import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { StageOverlay } from './stageOverlay';
+import { useContext, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 
 export type Point = { x: number; y: number };
@@ -9,10 +11,12 @@ export function DrawingSurface({ label, render, commit, disabled }: {
   commit: (path: Point[]) => void;
   disabled?: boolean;
 }) {
-  const { previewUrl, dimensions } = useWorkspaceStore();
+  const host = useContext(StageOverlay);
+  const dimensions = useWorkspaceStore(s => s.dimensions);
+  const [panning, setPanning] = useState(false);
   const [path, draw] = useState<Point[]>([]);
   const pointer = useRef<number | null>(null);
-  if (!previewUrl || !dimensions) return null;
+  if (!host || !dimensions) return null;
   const { width, height } = dimensions;
   function point(e: PointerEvent<SVGSVGElement>) {
     const box = e.currentTarget.getBoundingClientRect();
@@ -21,9 +25,10 @@ export function DrawingSurface({ label, render, commit, disabled }: {
       y: Math.min(height, Math.max(0, (e.clientY - box.top) * height / box.height)),
     };
   }
-  return <svg aria-label={label} viewBox={['0 0', width, height].join(' ')}
-    preserveAspectRatio="none" style={{ aspectRatio: width + '/' + height, maxWidth: (55 * width / height) + 'vh' }}
-    className="mx-auto block w-full touch-none cursor-crosshair select-none bg-surface-2"
+  const surface = <svg aria-label={label} viewBox={['0 0', width, height].join(' ')}
+    preserveAspectRatio="none"
+    className="absolute inset-0 size-full touch-none cursor-crosshair select-none"
+    style={{ pointerEvents: panning ? 'none' : 'auto' }}
     onPointerDown={e => {
       if (disabled || pointer.current !== null || e.button !== 0) return;
       pointer.current = e.pointerId;
@@ -45,7 +50,14 @@ export function DrawingSurface({ label, render, commit, disabled }: {
     onLostPointerCapture={e => {
       if (pointer.current === e.pointerId) { pointer.current = null; draw([]); }
     }}>
-    <image href={previewUrl} width={width} height={height} preserveAspectRatio="none" />
     {render(path)}
   </svg>;
+  return <>
+    {createPortal(surface, host)}
+    <button type="button" aria-pressed={panning} disabled={disabled}
+      className="rounded-control border border-border-ink px-3 py-2 text-xs font-semibold aria-pressed:bg-accent aria-pressed:text-accent-ink"
+      onClick={() => setPanning(!panning)}>
+      {panning ? 'Pan active · Resume drawing' : 'Pan zoomed image'}
+    </button>
+  </>;
 }

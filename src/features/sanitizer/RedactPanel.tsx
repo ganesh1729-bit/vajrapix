@@ -27,7 +27,7 @@ export function RedactPanel() {
   const [tool, choose] = useState<RedactionTool>('blackout-rect');
   const [strokes, update] = useState<RedactionStroke[]>([]);
   const [radius, resize] = useState(Math.max(5, Math.round((dimensions?.width ?? 800) / 40)));
-  const blockSize = Math.max(12, Math.round((dimensions?.width ?? 800) / 48));
+  const [blockSize, setBlockSize] = useState(Math.max(12, Math.round((dimensions?.width ?? 800) / 48)));
 
   function stroke(points: Point[]): RedactionStroke {
     const a = points[0]!, b = points[points.length - 1]!;
@@ -73,12 +73,14 @@ export function RedactPanel() {
   }
   return <PanelCard className="space-y-3 text-sm">
     <h2 className="font-bold">Redact Pixels</h2>
-    <p>Drag over the photo below. Amber marks show where blocks will be pixelated. Use blackout for sensitive details.</p>
+    <p>Draw on the main preview. Amber marks show where blocks will be pixelated. Use blackout for sensitive details.</p>
     <div className="grid grid-cols-2 gap-2">{tools.map(([id,label]) =>
       <ActionButton key={id} size="sm" variant={tool === id ? 'primary' : 'secondary'}
         onClick={() => choose(id)}>{label}</ActionButton>)}</div>
     {tool.endsWith('brush') && <TactileSlider label="Radius (px)" min={1}
       max={Math.max(10, Math.round((dimensions?.width ?? 800) / 5))} value={radius} onChange={resize} />}
+    {tool.startsWith('pixelate') && <TactileSlider label="Block size (px)" min={8}
+      max={Math.max(64, Math.round((dimensions?.width ?? 800) / 8))} value={blockSize} onChange={setBlockSize} />}
     <DrawingSurface label="Redaction viewport" disabled={isLoading}
       render={path => (path.length ? [...strokes, stroke(path)] : strokes).map(mask)}
       commit={path => {

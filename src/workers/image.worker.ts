@@ -41,6 +41,7 @@ import {
   encodeLsbWatermark,
 } from '../core/watermark/lsbCodec';
 
+import { plainEnglishSummary } from '../core/inspector/plainEnglishSummary';
 import { buildEvidence } from '../core/metadata/evidence';
 import { applyEla } from '../core/forensics/ela';
 import { encodeExactPng, decodeExactPng } from '../core/watermark/exactPng';
@@ -73,7 +74,8 @@ const workerApi = {
     const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
     const evidence = buildEvidence(buffer, filename, metadata);
     const risk = scorePrivacyRisk(metadata);
-    const report: InspectResponse = { optical: v2.analyzeOpticalMetadata(metadata, buffer), metadata, risk, evidence, sha256, filename };
+    const summary = plainEnglishSummary(metadata, evidence, risk);
+    const report: InspectResponse = { summary, optical: v2.analyzeOpticalMetadata(metadata, buffer), metadata, risk, evidence, sha256, filename };
     try {
       report.stats = pixelStats(await decode(buffer));
     } catch {

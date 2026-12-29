@@ -24,11 +24,11 @@ function OpenPanel() {
       onChange={e => { select(Number(e.target.value)); change(''); setError(null); }}>
       {slots.map((item, i) => <option key={i} value={i}>
         {item.type === 'x25519' ? 'X25519 · ' + item.recipientFingerprint.slice(0, 12)
-          : item.type === 'passphrase' ? 'Passphrase' : 'Biometric / Passkey'}
+          : item.type === 'passphrase' ? 'Password' : 'Biometric / Passkey'}
       </option>)}
     </select>
     {slot.type !== 'webauthn-prf' && <Secret value={secret} change={change}
-      label={slot.type === 'passphrase' ? 'Passphrase' : 'X25519 private key · PKCS#8 base64url'} />}
+      label={slot.type === 'passphrase' ? 'Password' : 'X25519 private key · PKCS#8 base64url'} />}
     <button className={primary + ' w-full'} disabled={isLoading}>{isLoading ? 'Authenticating…' : 'Unlock image'}</button>
   </form>;
 }
@@ -40,7 +40,7 @@ export function VaultView() {
   const [unlock, mode] = useState(Boolean(decrypted || !originalBuffer));
   const opened = decrypted && originalBuffer && previewUrl;
   return <section className="space-y-4 rounded-panel border border-border-subtle bg-surface-1 p-4 text-sm">
-    <div className="flex items-center justify-between gap-2">
+    <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-lg font-bold">Vault</h2>
       <div className="flex gap-1">
         {[false, true].map(v => <button key={String(v)} disabled={isLoading} aria-pressed={unlock === v}

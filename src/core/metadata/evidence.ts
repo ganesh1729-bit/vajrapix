@@ -31,7 +31,7 @@ function anatomy(meta: ParsedMetadata) {
   return Object.entries(sizes).map(([label, bytes]) => ({ label, bytes })).filter(i => i.bytes);
 }
 
-function fingerprint(meta: ParsedMetadata, quality?: number) {
+function fingerprint(meta: ParsedMetadata, jpeg?: BinaryEvidence['jpeg']) {
   const clues = [meta.device, meta.software, ...meta.binaryChunks
     .filter(c => c.type.startsWith('APP') || c.type.startsWith('COM'))
     .map(c => c.preview?.slice(0, 120))].join(' ');
@@ -40,7 +40,8 @@ function fingerprint(meta: ParsedMetadata, quality?: number) {
   if (/ImageIO|Apple|iPhone/i.test(clues)) return 'Apple source · ImageIO possible';
   if (/Google|Skia|Pixel \d/i.test(clues)) return 'Google source · Skia possible';
   if (meta.device && !meta.software) return 'Camera metadata present · original capture possible';
-  if (quality !== undefined) return 'IJG-like quantization · encoder not uniquely identifiable';
+  if (jpeg?.standard) return 'IJG standard tables · shared by many encoders';
+  if (jpeg?.quality) return 'Custom quantization · encoder uncertain';
   return meta.software || 'No distinctive encoder signature';
 }
 
@@ -50,8 +51,22 @@ export function buildEvidence(buffer: ArrayBuffer, filename: string, metadata: P
   const jpeg = metadata.format === 'jpeg' ? jpegProfile(bytes, chunks) : undefined;
   const tail = chunks.find(c => c.type === 'Trailing');
   const aiMarkers = new Set<string>();
-  for (const {type, preview} of chunks) {
+  const auxiliary = new Set<string>();
+  let colorProfile: string | undefined;
+  const description = Object.entries(metadata.rawTags).find(([key]) => /^icc\.(ProfileDescription|desc)$/i.test(key))?.[1];
+  for (const {type, preview, offset, length} of chunks) {
     const text = preview ?? '';
+    if (/^(iCCP|ICCP)$/.test(type) || text.startsWith('ICC_PROFILE')) {
+      const start = offset + (type === 'ICCP' ? 8 : 4);
+      const header = type === 'iCCP' ? text : new TextDecoder().decode(bytes.subarray(start, start + Math.min(length, 8192)));
+      const names = (header.replaceAll('\0', '') + ' ' + description);
+      colorProfile = /display[ _-]?p3/i.test(names) ? 'Display P3' : /srgb/i.test(names) ? 'sRGB'
+        : colorProfile ?? (typeof description === 'string' ? description : 'Embedded ICC profile');
+    }
+    if (/^APP2\b/.test(type) && /^MPF\b/.test(text)) auxiliary.add('MPF auxiliary images (also used by Apple)');
+    if (/hdrgm:|hdr-gain-map|GainMap|Ultra HDR/i.test(text)) auxiliary.add('HDR gain map / Google Ultra HDR marker');
+    if (/Adobe (Photoshop|Lightroom|Camera Raw)|xmpMM:History|crs:HasSettings/i.test(text))
+      aiMarkers.add('Adobe / XMP editing trace');
     if (/^parameters:|stable diffusion|negative prompt:/i.test(text)) aiMarkers.add('Stable Diffusion parameters');
     if (/^(workflow|prompt):|comfyui/i.test(text)) aiMarkers.add('ComfyUI-style prompt / workflow');
     if (/midjourney/i.test(text)) aiMarkers.add('Midjourney');
@@ -59,7 +74,7 @@ export function buildEvidence(buffer: ArrayBuffer, filename: string, metadata: P
     if (type === 'caBX' || type === 'C2PA' || /c2pa|jumb/i.test(text)) aiMarkers.add('C2PA / JUMBF marker · unverified');
   }
   return {
-    jpeg, encoder: fingerprint(metadata, jpeg?.quality),
+    jpeg, colorProfile, auxiliary: [...auxiliary], encoder: fingerprint(metadata, jpeg),
     trailing: tail && classifyTail(bytes, tail.offset),
     anatomy: anatomy(metadata), aiMarkers: [...aiMarkers],
     ...filenameEvidence(filename, metadata),

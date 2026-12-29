@@ -9,6 +9,16 @@ import { createServer } from 'vite';
 import type { ForensicParams } from '../src/types/forensics';
 
 const server = await createServer({
+  // Vite 6 injects its development socket even with HMR off. Keep the app's
+  // connect-src 'none' policy and exercise it without that dev-only connection.
+  plugins: [{
+    name: 'offline-browser-tests',
+    transform(code, id) {
+      if (id.endsWith('/vite/dist/client/client.mjs')) {
+        return code.replace('transport.connect(createHMRHandler(handleMessage));', '');
+      }
+    },
+  }],
   server: { host: '127.0.0.1', port: 5194, hmr: false, strictPort: true },
 });
 try {

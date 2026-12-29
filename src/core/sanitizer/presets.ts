@@ -4,6 +4,13 @@ export const DEFAULT_MATTE = '#ffffff';
 
 export const SANITIZE_PRESETS: readonly PresetConfig[] = [
   {
+    id: 'standard-clean',
+    name: 'Standard Clean',
+    tagline: 'Full resolution',
+    description: 'Remove metadata and embedded previews at the original resolution.',
+    options: { format: 'image/jpeg', quality: 0.95, backgroundColor: DEFAULT_MATTE },
+  },
+  {
     id: 'whatsapp-doc',
     name: 'WhatsApp Doc',
     tagline: 'High quality, zero EXIF',
@@ -66,10 +73,13 @@ export const SANITIZE_PRESETS: readonly PresetConfig[] = [
   },
 ] as const;
 
-export function getPresetById(id: PresetId): PresetConfig {
+export function getPresetById(id: PresetId, sourceMime?: string): PresetConfig {
   const found = SANITIZE_PRESETS.find((p) => p.id === id);
   if (!found) {
     throw new Error(`Unknown sanitize preset: ${id}`);
+  }
+  if (id === 'standard-clean' && sourceMime === 'image/png') {
+    return { ...found, options: { format: 'image/png' } };
   }
   return found;
 }

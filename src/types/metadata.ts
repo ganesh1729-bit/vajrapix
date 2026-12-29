@@ -87,6 +87,8 @@ export interface BinaryEvidence {
   jpeg?: {
     tables: { id: number; values: number[] }[];
     quality?: number;
+    rmse?: number;
+    standard?: boolean;
     frame?: string;
     subsampling?: string;
     bitDepth?: number;
@@ -94,6 +96,8 @@ export interface BinaryEvidence {
     compressionRatio?: number;
   };
   encoder?: string;
+  colorProfile?: string;
+  auxiliary?: string[];
   trailing?: { offset: number; bytes: number; hex: string; ascii: string; kind: string };
   timezone?: string;
   captureMode?: string;
@@ -106,6 +110,7 @@ export interface InspectResult {
   metadata: ParsedMetadata;
   risk: PrivacyRiskReport;
   evidence: BinaryEvidence;
+  summary?: { verdict: string; paragraphs: string[] };
   sha256: string;
   stats?: PixelStats;
   filename: string;

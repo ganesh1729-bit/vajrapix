@@ -65,7 +65,7 @@ export function FeatureGuide() {
           Share Website{typeof navigator.share !== 'function' && ' · Copy Link'}
         </ActionButton>
       </div>
-      <div className="mt-6 grid gap-4 sm:grid-cols-2">
+      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {tools.map((tool, i) => (
           <article key={tool[0]} className="rounded-panel border border-border-subtle bg-surface-1 p-4">
             <h3 className="font-bold"><span className="mr-2 font-mono text-sm text-ink-secondary">0{i+1}</span>{tool[0]}</h3>

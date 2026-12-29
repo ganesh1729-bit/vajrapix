@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict';
 import type { Page } from 'playwright-core';
 
-async function sendPng(page: Page, action: 'drop' | 'paste') {
-  await page.evaluate(async kind => {
+async function sendPng(page: Page, action: 'drop' | 'paste', portrait = false) {
+  await page.evaluate(async ({ kind, portrait }) => {
     const canvas = document.createElement('canvas');
-    canvas.width = 800;
+    canvas.width = portrait ? 120 : 800;
     canvas.height = 400;
     const ctx = canvas.getContext('2d')!;
     ctx.fillStyle = 'white';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = 'rgb(254 254 254)';
     ctx.fillRect(0, 0, 400, 400);
+    if (portrait) ctx.clearRect(0, 0, 100, 200);
     const png = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve));
     if (!png) throw Error('Unable to create PNG fixture');
     const data = new DataTransfer();
@@ -22,7 +23,7 @@ async function sendPng(page: Page, action: 'drop' | 'paste') {
         document.body.dispatchEvent(new DragEvent(event, { bubbles: true, dataTransfer: data }));
       }
     }
-  }, action);
+  }, { kind: action, portrait });
   const name = action === 'paste' ? 'pasted_screenshot.png' : 'dropped.png';
   await page.getByAltText(name, { exact: true }).waitFor();
   await page.locator('aside .terminal').first().waitFor();
@@ -47,8 +48,94 @@ export async function checkInteractions(page: Page): Promise<void> {
   await select('1', 'Inspector');
   await page.setViewportSize({ width: 360, height: 800 });
   await checkWidth(page);
-  await sendPng(page, 'drop');
+  await sendPng(page, 'drop', true);
+  for (const width of [360, 390, 430]) {
+    await page.setViewportSize({ width, height: 800 });
+    await checkWidth(page);
+    const stage = page.locator('.photo-stage');
+    const size = await stage.boundingBox();
+    assert(size && Math.abs(size.width / size.height - 0.3) < 0.01);
+    assert(size.width < width / 2);
+  }
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.getByRole('button', { name: 'Zoom out' }).click();
+  await page.getByRole('button', { name: 'Fit', exact: true }).click();
   await checkWidth(page);
+  await page.getByRole('button', { name: 'Summarize in Plain English' }).click();
+  await page.getByText('Hide summary').waitFor();
+  const backdrops = new Set<string>();
+  for (const name of ['Paper Light', 'Checkerboard', 'Dark Matte']) {
+    const control = page.getByRole('button', { name, exact: true });
+    await control.click();
+    assert.equal(await control.getAttribute('aria-pressed'), 'true');
+    backdrops.add(await page.locator('.photo-stage').evaluate(el => getComputedStyle(el).background));
+  }
+  assert.equal(backdrops.size, 3);
+  await select('6', 'Vault');
+  await page.getByLabel('Show password').click();
+  await page.getByLabel('Hide password').click();
+  await checkWidth(page);
+  await select('1', 'Inspector');
+  await page.getByRole('button', { name: 'Clear', exact: true }).click();
+  await sendPng(page, 'drop');
+  await select('2', 'Sanitizer');
+  const handle = page.locator('.split-handle');
+  await handle.waitFor();
+  const split = page.getByRole('button', { name: 'Split', exact: true });
+  assert.equal(await split.getAttribute('aria-pressed'), 'false');
+  const frame = page.locator('.photo-stage');
+  await frame.scrollIntoViewIfNeeded();
+  const bounds = await frame.boundingBox();
+  assert(bounds && Math.abs(bounds.width / bounds.height - 2) < 0.01);
+  const drag = async (from: number, to: number) => {
+    const rect = await frame.boundingBox();
+    assert(rect);
+    await page.mouse.move(rect.x + from * rect.width, rect.y + rect.height * 0.45);
+    await page.mouse.down();
+    await page.mouse.move(rect.x + to * rect.width, rect.y + rect.height * 0.7, { steps: 6 });
+    await page.mouse.up();
+  };
+  await drag(0.95, 0.3);
+  assert.equal(await split.getAttribute('aria-pressed'), 'true');
+  await split.click();
+  const session = await page.context().newCDPSession(page);
+  async function swipe(start: number, end: number) {
+    await frame.scrollIntoViewIfNeeded();
+    const box = await frame.boundingBox();
+    assert(box);
+    for (const type of ['touchStart', 'touchMove', 'touchEnd'] as const) {
+      const first = type === 'touchStart';
+      await session.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{
+        x: box.x + box.width * (first ? start : end), y: box.y + box.height * (first ? 0.4 : 0.7),
+      }] });
+    }
+  }
+  await swipe(0.95, 0.25);
+  assert.equal(await split.getAttribute('aria-pressed'), 'true');
+  await split.click();
+  await page.getByText('Redact Pixels', { exact: true }).first().click();
+  await frame.locator('svg[aria-label="Redaction viewport"]').waitFor();
+  await frame.scrollIntoViewIfNeeded();
+  await drag(0.2, 0.6);
+  const mask = frame.locator('rect');
+  assert(Math.abs(Number(await mask.getAttribute('width')) - 320) < 3);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  assert.equal(await mask.count(), 0);
+  await swipe(0.1, 0.7);
+  await mask.waitFor();
+  await page.getByRole('button', { name: 'Apply Irreversible Redaction' }).click();
+  await page.getByText(/BAKED/).waitFor();
+  await select('3', 'Forensics');
+  await page.getByRole('button', { name: 'Distance Estimator' }).click();
+  await frame.locator('svg[aria-label="Measure vertical span"]').waitFor();
+  await swipe(0.4, 0.5);
+  await frame.locator('line').waitFor({ state: 'attached' });
+  assert.equal(await page.getByLabel('Pixel height').inputValue(), '120');
+  await session.detach();
+  await checkWidth(page);
+  await select('1', 'Inspector');
+  await page.getByRole('button', { name: 'Clear', exact: true }).click();
+  await sendPng(page, 'drop');
   await page.setViewportSize(desktop);
   const stage = page.locator('.photo-stage');
   await Promise.all([page.waitForEvent('filechooser'), stage.click()]);

@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { StageOverlay } from '../common/stageOverlay';
+import { useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { ActionButton } from '../common/ActionButton';
@@ -12,19 +13,20 @@ interface WorkspaceShellProps {
 }
 
 export function WorkspaceShell({ children }: WorkspaceShellProps) {
+  const [overlay, setOverlay] = useState<HTMLDivElement | null>(null);
   const previewUrl = useWorkspaceStore((s) => s.previewUrl);
   const clearImage = useWorkspaceStore((s) => s.clearImage);
 
   return (
-    <main className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-4 px-4 py-4 sm:px-6 sm:py-5">
+    <main className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col min-w-0 gap-3 px-2 py-3 sm:px-6 sm:py-5">
       <InlineErrorBanner />
 
       {!previewUrl ? (
         <EmptyState />
       ) : (
-        <div className="grid flex-1 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start">
+        <div className="grid items-start grid-cols-1 gap-2 lg:gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start">
           <div className="min-w-0 lg:sticky lg:top-4 xl:top-20">
-            <CanvasViewport key={previewUrl} />
+            <CanvasViewport overlayRef={setOverlay} key={previewUrl} />
           </div>
 
           <aside className="flex flex-col gap-4">
@@ -41,7 +43,7 @@ export function WorkspaceShell({ children }: WorkspaceShellProps) {
                 Clear
               </ActionButton>
             </div>
-            {children}
+            <StageOverlay.Provider value={overlay}>{children}</StageOverlay.Provider>
           </aside>
         </div>
       )}

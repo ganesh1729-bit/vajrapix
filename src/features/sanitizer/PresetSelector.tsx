@@ -4,11 +4,12 @@ import { PanelCard } from '../../components/common/PanelCard';
 import { TactileInput, TactileSelect } from '../../components/common/TactileInput';
 import { TactileSlider } from '../../components/common/TactileSlider';
 import { TactileCheckbox, TactileToggle } from '../../components/common/TactileToggle';
-import { DEFAULT_MATTE, SANITIZE_PRESETS } from '../../core/sanitizer/presets';
+import { DEFAULT_MATTE, getPresetById, SANITIZE_PRESETS } from '../../core/sanitizer/presets';
 import type { ExportFormat, PresetId, SanitizeOptions } from '../../types/image';
 import { formatMimeShort } from '../../utils/format';
 
 interface PresetSelectorProps {
+  sourceMime: string;
   selectedPresetId: PresetId | 'custom';
   options: SanitizeOptions;
   scrubFilename: boolean;
@@ -24,6 +25,7 @@ const FORMAT_OPTIONS = [
 ] as const;
 
 export function PresetSelector({
+  sourceMime,
   selectedPresetId,
   options,
   scrubFilename,
@@ -46,9 +48,10 @@ export function PresetSelector({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* 5 Platform Presets */}
+      {/* Export presets */}
       <div className="grid grid-cols-1 gap-2">
-        {SANITIZE_PRESETS.map((preset) => {
+        {SANITIZE_PRESETS.map(({ id }) => {
+          const preset = getPresetById(id, sourceMime);
           const active = selectedPresetId === preset.id;
           const dimText = preset.options.resize?.maxWidth
             ? `${preset.options.resize.maxWidth}px max`
@@ -71,7 +74,9 @@ export function PresetSelector({
               }`}
             >
               <div className="flex w-full flex-wrap items-center justify-between gap-2">
-                <span className="text-sm font-semibold">{preset.name}</span>
+                <span className="text-sm font-semibold">{preset.name}
+                  {id === 'standard-clean' && <span className="ml-2 inline-block rounded-control bg-surface-1 px-2 py-1 text-xs text-accent">Recommended</span>}
+                </span>
                 <span
                   className={`tabular-mono rounded-control border px-2 py-0.5 text-[10px] font-semibold ${
                     active

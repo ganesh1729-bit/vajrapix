@@ -11,10 +11,11 @@ import {
 } from '../fixtures/syntheticImages';
 
 describe('SANITIZE_PRESETS', () => {
-  it('contains all 5 expected presets with valid options', () => {
-    expect(SANITIZE_PRESETS).toHaveLength(5);
+  it('contains all 6 expected presets with valid options', () => {
+    expect(SANITIZE_PRESETS).toHaveLength(6);
     const ids = SANITIZE_PRESETS.map((p) => p.id);
     expect(ids).toEqual([
+      'standard-clean',
       'whatsapp-doc',
       'public-social',
       'email-safe',
@@ -29,6 +30,14 @@ describe('SANITIZE_PRESETS', () => {
         expect(preset.options.quality).toBeLessThanOrEqual(1);
       }
     }
+  });
+
+  it('defaults to full-resolution PNG or Q95 JPEG without resizing', () => {
+    const id = SANITIZE_PRESETS[0]!.id;
+    expect(getPresetById(id, 'image/png').options).toEqual({ format: 'image/png' });
+    const photo = getPresetById(id, 'image/jpeg').options;
+    expect(photo).toMatchObject({ format: 'image/jpeg', quality: 0.95 });
+    expect(photo.resize).toBeUndefined();
   });
 
   it('throws on unknown preset id', () => {

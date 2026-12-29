@@ -55,6 +55,7 @@ export function CoverPicker({ change }: { change: (file?: File) => void }) {
       <button type="button" key={id} aria-pressed={mode === id}
         className={button + ' aria-pressed:bg-matrix aria-pressed:text-signal'}
         onClick={() => { if (id !== mode) { change(); select(id); } }}>{label}</button>)}</div>
+    <p>Branded Vault Card is best for a consistent locked-file thumbnail on Windows, Android and iOS.</p>
     {mode === 'blur' && <p>Colors and shapes may still identify the photo.</p>}
     {mode === 'custom' && <input aria-label="Custom PNG" type="file" accept="image/png" className={field}
       onChange={e => { change(); choose(e.target.files?.[0]); }} />}

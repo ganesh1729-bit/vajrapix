@@ -4,7 +4,8 @@ import { PanelCard } from '../../components/common/PanelCard';
 import type { ExtractedThumbnail } from '../../types/metadata';
 import { formatBytes } from '../../utils/format';
 
-export function LeakedThumbnailBox({ thumbnail }: { thumbnail: ExtractedThumbnail }) {
+export function LeakedThumbnailBox({ thumbnail, ratio }: { thumbnail: ExtractedThumbnail; ratio?: number }) {
+  const [mismatch, warn] = useState(false);
   const [thumbUrl, setThumbUrl] = useState<string | null>(null);
 
   useEffect(() => {
@@ -35,9 +36,13 @@ export function LeakedThumbnailBox({ thumbnail }: { thumbnail: ExtractedThumbnai
         <div className="overflow-hidden rounded-table border border-border-ink bg-matrix p-2 flex flex-col items-center gap-2">
           <img
             src={thumbUrl}
+            onLoad={({ currentTarget: img }) => {
+              if (ratio) warn(Math.abs(img.naturalWidth / img.naturalHeight / ratio - 1) > 0.02);
+            }}
             alt="Hidden embedded EXIF preview thumbnail"
             className="max-h-44 w-auto rounded-checkbox object-contain"
           />
+          {mismatch && <p className="text-xs text-caution">The preview has a different aspect ratio. Check for a crop or rotation.</p>}
           <span className="tabular-mono text-[11px] text-value">
             {thumbnail.width && thumbnail.height
               ? `${thumbnail.width}×${thumbnail.height} px · `

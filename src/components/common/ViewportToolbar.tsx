@@ -30,7 +30,7 @@ interface ToolbarProps {
   picker: React.Ref<HTMLButtonElement>;
   canCompare: boolean;
   showSplit: boolean;
-  setShowSplit: Dispatch<SetStateAction<boolean>>;
+  toggleSplit: () => void;
   compareSplit: number;
   setCompareSplit: (value: number) => void;
   zoom: number;
@@ -40,7 +40,7 @@ interface ToolbarProps {
 }
 
 export function ViewportToolbar({
-  picker, canCompare, showSplit, setShowSplit, compareSplit, setCompareSplit,
+  picker, canCompare, showSplit, toggleSplit, compareSplit, setCompareSplit,
   zoom, setZoom, resetPan, fitToStage,
 }: ToolbarProps) {
   const stageBackdrop = useWorkspaceStore(s => s.stageBackdrop);
@@ -48,7 +48,7 @@ export function ViewportToolbar({
   const zoomPercent = Number((zoom * 100).toFixed(1));
 
   return (
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-ink bg-surface-1 px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-table border border-border-ink bg-surface-1 px-3 py-2">
         <div className="flex flex-wrap items-center gap-2">
           <Dropzone triggerRef={picker} className="bg-accent text-accent-ink hover:bg-accent-hover">Change Image</Dropzone>
           <SharePhoto />
@@ -86,7 +86,7 @@ export function ViewportToolbar({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setShowSplit((v) => !v)}
+              onClick={toggleSplit}
               aria-pressed={showSplit}
               className={`inline-flex items-center gap-1.5 rounded-control border border-border-ink px-2.5 py-1 text-[11px] font-semibold tactile-press-sm cursor-pointer ${
                 showSplit ? 'bg-accent text-accent-ink' : 'bg-surface-1 text-ink-primary'
@@ -95,17 +95,15 @@ export function ViewportToolbar({
               <Columns2 className="h-3 w-3" aria-hidden="true" />
               Split
             </button>
-            {showSplit && (
-              <input
+            <input
                 type="range"
                 min={0}
                 max={100}
                 value={compareSplit}
                 onChange={(e) => setCompareSplit(Number(e.target.value))}
-                aria-label="Before and after split position"
+                aria-label="Percentage of processed output"
                 className="tactile-range w-24"
-              />
-            )}
+            />
             <span className="hidden sm:inline text-[11px] text-ink-secondary">
               Hold <kbd className="tabular-mono border border-border-subtle rounded-checkbox px-1">Space</kbd> peek
             </span>
@@ -116,7 +114,7 @@ export function ViewportToolbar({
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setZoom((z) => Math.max(Math.min(z, 0.25), z / 1.25))}
+            onClick={() => setZoom((z) => Math.max(Math.min(z, 0.005), z / 1.25))}
             aria-label="Zoom out"
             className="inline-flex h-9 w-9 items-center justify-center rounded-control border border-border-ink bg-surface-1 text-ink-primary tactile-press-sm cursor-pointer"
           >
@@ -127,7 +125,7 @@ export function ViewportToolbar({
           </span>
           <button
             type="button"
-            onClick={() => setZoom((z) => Math.min(MAX_ZOOM, Math.max(0.25, z * 1.25)))}
+            onClick={() => setZoom((z) => Math.min(MAX_ZOOM, z * 1.25))}
             aria-label="Zoom in"
             className="inline-flex h-9 w-9 items-center justify-center rounded-control border border-border-ink bg-surface-1 text-ink-primary tactile-press-sm cursor-pointer"
           >

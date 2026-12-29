@@ -31,7 +31,7 @@ export async function unlockVault(index: number, secret: string) {
     if (!current()) return;
     setLoading(false);
     setError(err instanceof Error ? err.name === 'WrongCredentialsError'
-      ? 'Wrong credentials or damaged key slot. Check your key and try again.' : err.message : 'Unlock failed.');
+      ? 'Wrong credentials or damaged key slot. Check your key and try again.' : err.message.replace(/passphrase/gi, 'password') : 'Unlock failed.');
   } finally {
     if (prf) new Uint8Array(prf).fill(0);
   }

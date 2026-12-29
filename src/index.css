@@ -233,13 +233,27 @@ input[type="range"].tactile-range::-moz-range-thumb {
   scrollbar-color: var(--border-subtle) transparent;
 }
 
-.photo-stage {
+.stage-limit { height: 0; margin-bottom: -0.5rem; }
+.stage-limit, .photo-stage {
   --limit: max(200px, 52svh);
   aspect-ratio: var(--ratio);
   width: min(100%, var(--native), calc(var(--limit) * var(--ratio)));
   align-self: center;
-  touch-action: pinch-zoom;
+  min-height: 0;
+  touch-action: none;
 }
 @media (min-width: 1024px) {
-  .photo-stage { --limit: max(220px, 100svh - 310px); }
+  .stage-limit, .photo-stage { --limit: max(220px, 100svh - 310px); }
+}
+
+.split-handle { cursor: grab; }
+.split-handle:active { cursor: grabbing; }
+
+@media (max-width: 1023px) {
+  #root { overflow-x: clip; }
+  button, select, summary, input:not([type="checkbox"], [type="radio"], [type="range"]) {
+    min-height: 44px;
+  }
+  input, select, textarea { min-width: 0; max-width: 100%; }
+  button:has(> svg:only-child):is(.w-8, .w-9) { width: 44px; }
 }

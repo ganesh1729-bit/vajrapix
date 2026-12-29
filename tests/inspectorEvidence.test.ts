@@ -1,3 +1,4 @@
+import { plainEnglishSummary } from '../src/core/inspector/plainEnglishSummary';
 import { normalizeTag } from '../src/core/metadata/tagReader';
 import { describe, expect, it } from 'vitest';
 import { zlibSync } from 'fflate';
@@ -12,6 +13,51 @@ const join = (...parts: Uint8Array[]) => new Uint8Array(parts.flatMap(p => [...p
 const png = (...parts: Uint8Array[]) => buildSyntheticPng([makeIhdrChunk(1, 1), ...parts, makePngChunk('IEND', new Uint8Array())]);
 
 describe('Inspector evidence', () => {
+  it('explains a processed Google JPEG without claiming a specific upload history', () => {
+    const meta = createMockMetadata({ software: 'Google Skia' });
+    const evidence = buildEvidence(new ArrayBuffer(0), '', meta);
+    const summary = plainEnglishSummary(meta, evidence, scorePrivacyRisk(meta));
+    expect(summary.verdict).toMatch(/Google or Skia.*may have lost/);
+    expect(summary.paragraphs).toHaveLength(3);
+    expect(summary.paragraphs[0]).toContain('No camera model');
+  });
+
+  it('calls out a leaky capture and recommends sanitizing it', () => {
+    const meta = createMockMetadata({ device: 'Example Camera', totalTagCount: 2,
+      gps: { latitude: 10, longitude: 20, googleMapsUrl: '' } });
+    const result = plainEnglishSummary(meta, buildEvidence(new ArrayBuffer(0), '', meta), scorePrivacyRisk(meta));
+    expect(result.paragraphs[0]).toMatch(/GPS.*Example Camera/);
+    expect(result.paragraphs[2]).toContain('Sanitizer');
+  });
+
+  it('matches both IJG tables at Q85 and retains an equivalent for a custom table', async () => {
+    const y = [
+      5,3,4,4,4,3,5,4,4,4,5,5,5,6,7,12,
+      8,7,7,7,7,15,11,11,9,12,17,15,18,18,17,15,
+      17,17,19,22,28,23,19,20,26,21,17,17,24,33,24,26,
+      29,29,31,31,31,19,23,34,36,34,30,36,28,30,31,30,
+    ];
+    const c = [5,5,5,7,6,7,14,8,8,14,30,20,17,20, ...Array(50).fill(30)];
+    for (const standard of [true, false]) {
+      if (!standard) c[0] = 20;
+      const bytes = join(buildSyntheticJpeg([makeJpegSegment(0xdb, new Uint8Array([0,...y,1,...c]))]));
+      const meta = await parseImageMetadata(bytes);
+      expect(buildEvidence(bytes.buffer, '', meta).jpeg).toMatchObject({ quality: 85, standard });
+    }
+  });
+
+  it('identifies ICC, HDR, MPF and XMP signals separately', async () => {
+    const bytes = join(buildSyntheticJpeg([
+      makeJpegSegment(0xe2, text('ICC_PROFILE\0Display P3')),
+      makeJpegSegment(0xe2, text('MPF\0MM')),
+      makeJpegSegment(0xe1, text('hdrgm:Version Adobe Lightroom')),
+    ]));
+    const report = buildEvidence(bytes.buffer, '', await parseImageMetadata(bytes));
+    expect(report.colorProfile).toBe('Display P3');
+    expect(report.auxiliary).toHaveLength(2);
+    expect(report.aiMarkers).toContain('Adobe / XMP editing trace');
+  });
+
   it('retains numeric EXIF values when normalizing typed arrays for JSON', () => {
     expect(normalizeTag('BitsPerSample', new Uint16Array([8,8,8]))).toEqual([8,8,8]);
     expect(normalizeTag('nested', { offsets: new Uint32Array([4096]) })).toEqual({ offsets: [4096] });

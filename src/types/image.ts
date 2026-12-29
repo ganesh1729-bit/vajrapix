@@ -33,6 +33,7 @@ export interface SanitizeOptions {
 }
 
 export type PresetId =
+  | 'standard-clean'
   | 'whatsapp-doc'
   | 'email-safe'
   | 'public-social'

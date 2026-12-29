@@ -28,16 +28,17 @@ export function SanitizerView() {
 }
 
 function CleanPanel() {
-  const [selectedPresetId, setSelectedPresetId] = useState<PresetId | 'custom'>('whatsapp-doc');
+  const mime = useWorkspaceStore(s => s.inspectResult?.metadata.format === 'png' ? 'image/png' : s.mimeType);
+  const [selectedPresetId, setSelectedPresetId] = useState<PresetId | 'custom'>('standard-clean');
   const [options, setOptions] = useState<SanitizeOptions>(
-    () => getPresetById('whatsapp-doc').options
+    () => getPresetById('standard-clean', mime).options
   );
   const [scrubFilename, setScrubFilename] = useState(true);
   const { output, running, filename: downloadName } = useLiveExport(options, scrubFilename);
   const handleSelectPreset = (id: PresetId) => {
     if (selectedPresetId === id) return;
     setSelectedPresetId(id);
-    setOptions({ ...getPresetById(id).options });
+    setOptions({ ...getPresetById(id, mime).options });
   };
 
   const handleChangeOptions = (next: SanitizeOptions) => {
@@ -64,7 +65,7 @@ function CleanPanel() {
         </div>
 
         <fieldset>
-          <PresetSelector
+          <PresetSelector sourceMime={mime}
             selectedPresetId={selectedPresetId}
             options={options}
             scrubFilename={scrubFilename}

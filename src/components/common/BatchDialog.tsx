@@ -65,7 +65,7 @@ export function BatchDialog({ files, close }: { files: File[]; close: () => void
   }
   const saved = result?.items.reduce((n,item) => item.ok ? n + item.originalBytes - item.outputBytes : n, 0) ?? 0;
   return <dialog ref={dialog} aria-label="Batch ZIP" onCancel={dismiss}
-    className="m-auto max-h-[90dvh] w-full max-w-lg space-y-4 rounded-panel border border-border-subtle bg-surface-1 p-5 text-sm text-ink-primary backdrop:bg-matrix/70">
+    className="m-auto max-h-[90dvh] w-[calc(100%-1rem)] max-w-lg overflow-y-auto break-words space-y-4 rounded-panel border border-border-subtle bg-surface-1 p-5 text-sm text-ink-primary backdrop:bg-matrix/70">
     <div className="flex items-center justify-between">
       <h2 className="text-lg font-bold">Batch ZIP</h2>
       <ActionButton onClick={dismiss}>{running ? 'Cancel batch' : 'Close'}</ActionButton>
@@ -79,7 +79,7 @@ export function BatchDialog({ files, close }: { files: File[]; close: () => void
           select(next === 'compress' ? 'image/webp' : 'image/png');
         }} />
       {task === 'lock-vj' ? <>
-        <TactileInput type="password" autoComplete="new-password" label="Shared passphrase" value={password}
+        <TactileInput type="password" autoComplete="new-password" label="Shared password" value={password}
           onChange={e => change(e.target.value)} />
         <p>Each image is sanitized to PNG before locking. ZIP filenames are public.</p>
       </> : <>

@@ -54,7 +54,7 @@ export function DistancePanel() {
       <TactileInput label="Pixel height" type="number" min={1} max={dimensions?.height}
         value={span} onChange={e => { mark([]); measure(e.target.value); }} />
     </div>
-    <p>Drag from the top of the object to its base, or enter its pixel height.</p>
+    <p>On the main preview, drag from the top of the object to its base, or enter its pixel height.</p>
     <DrawingSurface label="Measure vertical span" commit={path => {
       mark(path);
       measure(String(Math.round(Math.abs(path[0]!.y - path[path.length - 1]!.y))));

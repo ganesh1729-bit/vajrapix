@@ -80,17 +80,17 @@ export function EmptyState() {
 
   const tool = TOOL_HIGHLIGHTS.find(item => item.tab === active)!;
   return (
-    <div className="mx-auto my-auto w-full max-w-3xl py-8">
+    <div className="mx-auto my-auto w-full max-w-[1440px] py-3 sm:py-8">
       <div className="flex items-center gap-2 mb-4 font-mono text-xs uppercase tracking-widest">
         <tool.Icon size={18} /> {tool.title} / 0{tool.keyHint}
       </div>
       <PanelCard padding="none">
         <div className="relative p-6 sm:p-12">
-          <div className="specimen absolute right-8 top-1/2 hidden size-40 -translate-y-1/2 items-center justify-center md:flex" aria-hidden="true">
-            <img src="/logo-mark.svg" alt="" className="size-24" />
+          <div className="specimen absolute right-[7%] top-1/2 hidden size-40 lg:size-56 -translate-y-1/2 items-center justify-center lg:flex" aria-hidden="true">
+            <img src="/logo-mark.svg" alt="" className="size-24 lg:size-32" />
           </div>
           <h1 className="text-3xl sm:text-5xl font-bold tracking-tight">Drop an image here</h1>
-          <p className="mt-4 max-w-md text-ink-secondary">{tool.desc}</p>
+          <p className="mt-4 max-w-xl text-ink-secondary">{tool.desc}</p>
           <div className="mt-8 flex flex-col gap-4 sm:flex-row sm:items-center">
             <Dropzone className="inline-flex gap-2 bg-accent text-accent-ink hover:bg-accent-hover">
               <ImageUp size={18} /> Choose image

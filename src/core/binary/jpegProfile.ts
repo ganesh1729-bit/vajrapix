@@ -7,19 +7,34 @@ const luma = [
   56,55,64,72,92,78,64,68,87,69,55,56,80,109,81,87,
   95,98,103,104,103,62,77,113,121,112,100,120,92,101,103,99,
 ];
+const chroma = [
+  17,18,18,24,21,24,47,26,26,47,99,66,56,66,99,99,
+  99,99,99,99,99,99,99,99,99,99,99,99,99,99,99,99,
+  99,99,99,99,99,99,99,99,99,99,99,99,99,99,99,99,
+  99,99,99,99,99,99,99,99,99,99,99,99,99,99,99,99,
+];
 
-function estimateQuality(values: number[]) {
+function estimateQuality(tables: { id: number; values: number[] }[]) {
+  const first = tables.find(t => t.id === 0) ?? tables[0];
+  if (!first) return;
+  const second = tables.find(t => t.id === 1 && t !== first);
+  const samples = second ? [first, second] : [first];
   let error = Infinity;
-  let best = 0;
+  let quality = 0;
   for (let q = 1; q <= 100; q++) {
     const scale = q < 50 ? Math.floor(5000 / q) : 200 - 2*q;
-    const distance = luma.reduce((sum, n, i) => {
-      const reference = Math.max(1, Math.min(255, Math.round(n * scale / 100)));
-      return sum + Math.abs(reference - values[i]!) / reference;
-    }, 0);
-    if (distance < error) { best = q; error = distance; }
+    let distance = 0;
+    for (const table of samples) {
+      const base = table.id === 1 ? chroma : luma;
+      for (const [i, n] of base.entries()) {
+        const reference = Math.max(1, Math.min(255, Math.round(n * scale / 100)));
+        distance += (reference - table.values[i]!) ** 2;
+      }
+    }
+    if (distance < error) { quality = q; error = distance; }
   }
-  return error / 64 < 0.25 ? best : undefined;
+  const rmse = Math.sqrt(error / (64 * samples.length));
+  return { quality, rmse, standard: rmse === 0 && tables.length === samples.length && first.id <= 1 };
 }
 
 function sampling(data: Uint8Array) {
@@ -60,7 +75,6 @@ export function jpegProfile(bytes: Uint8Array, chunks: BinaryChunkInfo[]) {
       }
     }
   }
-  const table = result.tables.find(t => t.id === 0);
-  if (table) result.quality = estimateQuality(table.values);
+  Object.assign(result, estimateQuality(result.tables));
   return result;
 }

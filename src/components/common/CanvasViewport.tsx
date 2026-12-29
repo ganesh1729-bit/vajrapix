@@ -1,10 +1,10 @@
-import { Loader2 } from 'lucide-react';
+import { Loader2, ChevronsLeftRight } from 'lucide-react';
 import { ViewportToolbar } from './ViewportToolbar';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { formatBytes, formatMimeShort } from '../../utils/format';
 
-export function CanvasViewport() {
+export function CanvasViewport({ overlayRef }: { overlayRef: React.Ref<HTMLDivElement> }) {
   const previewUrl = useWorkspaceStore((s) => s.previewUrl);
   const processedUrl = useWorkspaceStore((s) => s.processedUrl);
   const processedMeta = useWorkspaceStore((s) => s.processedMeta);
@@ -22,8 +22,8 @@ export function CanvasViewport() {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
-  const [compareSplit, setCompareSplit] = useState(50);
-  const [splitEnabled, setShowSplit] = useState(false);
+  const [compareSplit, setCompareSplit] = useState(100);
+
   const [peekOriginal, setPeekOriginal] = useState(false);
   const dragRef = useRef<{ active: boolean; startX: number; startY: number; origX: number; origY: number }>({
     active: false,
@@ -35,7 +35,7 @@ export function CanvasViewport() {
 
   const comparable = processedMeta?.comparable !== false && (!dimensions || !processedMeta?.width || !processedMeta.height ||
     Math.abs(dimensions.width / dimensions.height - processedMeta.width / processedMeta.height) < 0.01);
-  const showSplit = comparable && splitEnabled;
+  const showSplit = comparable && compareSplit < 100;
   const width = comparable ? dimensions?.width : processedMeta?.width;
   const height = comparable ? dimensions?.height : processedMeta?.height;
   const fitToStage = useCallback(() => {
@@ -45,7 +45,7 @@ export function CanvasViewport() {
       setPan({ x: 0, y: 0 });
       return;
     }
-    setZoom(Math.min(el.getBoundingClientRect().width / width, el.getBoundingClientRect().height / height, 8));
+    setZoom(Math.min(el.getBoundingClientRect().width / width, 8));
     setPan({ x: 0, y: 0 });
   }, [width, height]);
 
@@ -57,15 +57,8 @@ export function CanvasViewport() {
     return () => observer.disconnect();
   }, [previewUrl, fitToStage]);
 
-  // Enable split comparison automatically when a processed output first arrives
-  useEffect(() => {
-    if (processedUrl && comparable) {
-      setShowSplit(true);
-      setCompareSplit(50);
-    } else {
-      setShowSplit(false);
-    }
-  }, [Boolean(processedUrl), comparable]);
+  const canCompare = Boolean(processedUrl) && comparable;
+  useEffect(() => { setCompareSplit(100); }, [canCompare, previewUrl]);
 
   // Keyboard shortcuts: '0' = Fit, hold Space = peek original
   useEffect(() => {
@@ -145,20 +138,21 @@ export function CanvasViewport() {
   const activeUrl = displayProcessed ? processedUrl : previewUrl;
 
   return (
-    <div className="flex flex-col rounded-panel border border-border-ink bg-surface-1 overflow-hidden">
+    <div className="flex min-w-0 flex-col gap-2">
       <ViewportToolbar picker={picker}
-        canCompare={Boolean(processedUrl) && comparable}
-        showSplit={showSplit} setShowSplit={setShowSplit}
+        canCompare={canCompare}
+        showSplit={showSplit} toggleSplit={() => setCompareSplit(showSplit ? 100 : 50)}
         compareSplit={compareSplit} setCompareSplit={setCompareSplit}
         zoom={zoom} setZoom={next => { setPan({ x: 0, y: 0 }); setZoom(next); }} fitToStage={fitToStage}
         resetPan={() => setPan({ x: 0, y: 0 })}
       />
-      {/* Optical Stage */}
+      {/* Measure available space independently of the zoomed frame. */}
+      <div ref={stageRef} aria-hidden="true" className="stage-limit"
+        style={{ '--ratio': (width || 1) / (height || 1), '--native': (width || 1) * 8 + 'px' } as React.CSSProperties} />
       <div
-        ref={stageRef}
-        style={{ '--ratio': (width || 1) / (height || 1), '--native': (width || 1) * 8 + 'px' } as React.CSSProperties}
+        style={{ '--ratio': (width || 1) / (height || 1), '--native': (width || 1) * zoom + 'px' } as React.CSSProperties}
         onClick={e => {
-          if (!moved.current && !(e.target as Element).closest('button')) picker.current?.click();
+          if (!moved.current && !e.currentTarget.querySelector('svg[aria-label]') && !(e.target as Element).closest('button')) picker.current?.click();
         }}
         onKeyDown={e => {
           if (e.target === e.currentTarget && e.key === 'Enter') picker.current?.click();
@@ -169,51 +163,49 @@ export function CanvasViewport() {
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        className={`photo-stage relative flex items-center justify-center overflow-hidden select-none cursor-pointer active:cursor-grabbing ${stageBgClass}`}
+        className={`photo-stage relative flex items-center justify-center overflow-hidden select-none rounded-table ring-1 ring-border-ink cursor-pointer active:cursor-grabbing ${stageBgClass}`}
       >
         {activeUrl && (
           <div
             style={{
-              transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-              transformOrigin: 'center center',
+              width: width && width * zoom, height: height && height * zoom,
+              transform: `translate(${pan.x}px, ${pan.y}px)`,
             }}
-            className="relative shrink-0 inline-block will-change-transform motion-safe:transition-transform motion-safe:duration-100"
+            className="relative shrink-0"
           >
-            {/* Base image (Original when split active, otherwise activeUrl) */}
-            <img
-              src={showSplit && processedUrl ? previewUrl ?? activeUrl : activeUrl}
-              alt={name || 'Loaded image preview'}
-              draggable={false}
-              style={{
-                width, height, objectFit: 'contain',
-                clipPath: showSplit && displayProcessed ? 'inset(0 ' + (100 - compareSplit) + '% 0 0)' : undefined,
-              }}
-              className="block max-w-none pointer-events-none"
-            />
-
-            {/* Clipped Processed Overlay for Before/After Split Curtain */}
-            {showSplit && processedUrl && !peekOriginal && (
-              <>
-                <img
-                  src={processedUrl}
-                  alt={processedMeta?.label || 'Processed output'}
-                  draggable={false}
-                  style={{ clipPath: `inset(0 0 0 ${compareSplit}%)` }}
-                  className="absolute inset-0 h-full w-full max-w-none pointer-events-none"
-                />
-                <div
-                  style={{ left: `${compareSplit}%` }}
-                  className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-accent"
-                />
-              </>
-            )}
+            <img src={activeUrl} alt={displayProcessed ? processedMeta?.label || 'Processed output' : name || 'Loaded image preview'} draggable={false}
+              className="block size-full max-w-none pointer-events-none object-contain"
+              style={{ clipPath: showSplit && displayProcessed ? `inset(0 ${100 - compareSplit}% 0 0)` : undefined }} />
+            <div ref={overlayRef} className="absolute inset-0" />
+            {canCompare && displayProcessed && previewUrl && <>
+              {showSplit && <img src={previewUrl} alt="Original" draggable={false}
+                style={{ clipPath: `inset(0 0 0 ${compareSplit}%)` }}
+                className="absolute inset-0 size-full max-w-none pointer-events-none" />}
+              <button type="button" aria-label="Drag to compare output with original"
+                className="split-handle absolute inset-y-0 flex w-11 touch-none items-center justify-center"
+                style={{ left: `clamp(0px, calc(${compareSplit}% - 22px), max(0px, 100% - 44px))` }}
+                onClick={e => { if (!e.detail) setCompareSplit(showSplit ? 100 : 50); }}
+                onPointerDown={e => {
+                  if (e.button === 0 && e.isPrimary) e.currentTarget.setPointerCapture(e.pointerId);
+                }}
+                onPointerMove={e => {
+                  if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+                  const box = e.currentTarget.parentElement!.getBoundingClientRect();
+                  setCompareSplit(Math.max(0, Math.min(100, Math.round(100 * (e.clientX - box.left) / box.width))));
+                }}>
+                <span className="relative z-10 grid size-9 place-items-center rounded-full border border-border-ink bg-surface-1 text-ink-primary shadow-tactile">
+                  <ChevronsLeftRight size={18} />
+                </span>
+              </button>
+              <span className="pointer-events-none absolute inset-y-0 w-0.5 bg-accent ring-1 ring-surface-1"
+                style={{ left: `calc(${compareSplit}% - 1px)` }} />
+            </>}
           </div>
         )}
-
       </div>
 
       {/* Bottom Telemetry Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-ink bg-surface-1 px-4 py-2 text-[11px] text-ink-secondary">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-table border border-border-ink bg-surface-1 px-4 py-2 text-[11px] text-ink-secondary">
         {/* Active View Label */}
         {processedUrl && !isLoading && (
           <div className="inline-flex items-center gap-1.5 rounded-control border border-border-ink bg-surface-1 pl-2.5 pr-1.5 py-0.5 text-[11px] font-semibold text-ink-primary">
@@ -221,7 +213,7 @@ export function CanvasViewport() {
               {peekOriginal
                 ? 'Original (Peek)'
                 : showSplit
-                  ? `Original | ${processedMeta?.label || 'Processed'}`
+                  ? `${processedMeta?.label || 'Processed'} | Original`
                   : processedMeta?.label || 'Processed'}
             </span>
 

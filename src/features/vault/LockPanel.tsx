@@ -64,7 +64,7 @@ export function LockPanel() {
       change('');
     } catch (err) {
       if (current())
-        setError(err instanceof Error ? err.message : 'Could not seal the image.');
+        setError(err instanceof Error ? err.message.replace(/passphrase/gi, 'password') : 'Could not seal the image.');
     } finally {
       if (current()) setLoading(false);
     }
@@ -80,7 +80,7 @@ export function LockPanel() {
   return <form onSubmit={e => { e.preventDefault(); void lock(); }} onChange={() => finish(undefined)}>
     <fieldset disabled={isLoading} className="min-w-0 space-y-4">
       <legend className="mb-2 font-semibold">Output format</legend>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         {cards.map(([id, label, hint, Icon]) => <button key={id} type="button" aria-pressed={format === id}
           onClick={() => { if (format !== id) { choose(id); finish(undefined); setCover(undefined); } }}
           className={button + ' text-left aria-pressed:border-accent aria-pressed:bg-surface-2'}>
@@ -89,12 +89,13 @@ export function LockPanel() {
         </button>)}
       </div>
       {format === 'vj.png' && <CoverPicker change={changeCover} />}
-      <Secret label="Passphrase" value={password} change={change} creating />
+      <Secret label="Password" value={password} change={change} creating />
       {format !== 'pdf' && <div className="flex flex-wrap items-center gap-2">
         <span className="font-mono text-xs">Argon2id</span>
         {(['interactive','paranoid'] as const).map(p => <button type="button" key={p} aria-pressed={preset === p}
           className={button + ' capitalize aria-pressed:bg-matrix aria-pressed:text-signal'}
           onClick={() => { select(p); finish(undefined); }}>{p}</button>)}
+        <p className="basis-full text-xs text-ink-secondary">Interactive unlocks quickly. Paranoid uses more memory and time for archival files.</p>
       </div>}
       {native && <div className="space-y-2 border-y border-border-subtle py-3 text-xs">
         <p className="text-ink-secondary">Each additional key can open this vault on its own.</p>

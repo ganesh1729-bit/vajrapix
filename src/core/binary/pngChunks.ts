@@ -1,3 +1,4 @@
+import { pngPreview } from './pngFields';
 import type { BinaryChunkInfo } from '../../types/metadata';
 
 const PNG_SIGNATURE = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -14,6 +15,7 @@ const PRIVACY_PNG_CHUNKS = new Set([
   'eXIf',
   'tIME',
   'iCCP',
+  'caBX',
 ]);
 
 // Precomputed IEEE 802.3 CRC32 lookup table
@@ -55,18 +57,6 @@ function readAscii(bytes: Uint8Array, offset: number, length: number): string {
   return out;
 }
 
-function extractTextPreview(type: string, data: Uint8Array): string | undefined {
-  if (type !== 'tEXt' && type !== 'iTXt') return undefined;
-  const decoder = new TextDecoder('utf-8', { fatal: false });
-  const raw = decoder
-    .decode(data.subarray(0, Math.min(data.length, 256)))
-    .replace(/\0+/g, ': ')
-    .replace(/[\x00-\x1f\x7f]/g, ' ')
-    .trim();
-  if (!raw) return undefined;
-  return raw.length > 140 ? `${raw.slice(0, 140)}…` : raw;
-}
-
 /**
  * Walks every chunk in a PNG binary buffer, validates CRC32 integrity,
  * and flags privacy-sensitive metadata chunks.
@@ -77,6 +67,7 @@ export function parsePngChunks(bytes: Uint8Array): BinaryChunkInfo[] {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const chunks: BinaryChunkInfo[] = [];
   let offset = 8;
+  let remaining = 2 ** 21;
 
   while (offset + 12 <= bytes.length) {
     const length = view.getUint32(offset, false);
@@ -102,17 +93,24 @@ export function parsePngChunks(bytes: Uint8Array): BinaryChunkInfo[] {
     const computedCrc = crc32(bytes, offset + 4, dataEnd);
     const chunkData = bytes.subarray(dataStart, dataEnd);
 
+    const preview = remaining > 0 ? pngPreview(type, chunkData, remaining) : undefined;
+    remaining -= preview?.length ?? 0;
     chunks.push({
       type,
       offset,
       length,
       isPrivacyMetadata: PRIVACY_PNG_CHUNKS.has(type),
       isValidCrc: storedCrc === computedCrc,
-      preview: extractTextPreview(type, chunkData),
+      preview,
     });
 
     offset = crcOffset + 4;
-    if (type === 'IEND') break;
+    if (type === 'IEND') {
+      if (offset < bytes.length) chunks.push({
+        type: 'Trailing', offset, length: bytes.length - offset, isPrivacyMetadata: true,
+      });
+      break;
+    }
   }
 
   return chunks;

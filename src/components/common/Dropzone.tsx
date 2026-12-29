@@ -71,7 +71,7 @@ export function GlobalDropOverlay() {
       for (const item of items) {
         if (item.type.startsWith('image/')) {
           const blob = item.getAsFile();
-          if (!blob) continue;
+          if (!blob || !isSupportedImageFile(blob)) continue;
           e.preventDefault();
           const ext = blob.type.split('/')[1] || 'png';
           const file = new File([blob], `pasted_screenshot.${ext}`, {
@@ -143,26 +143,14 @@ export function Dropzone({ className = '', children }: DropzoneProps) {
   };
 
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={() => inputRef.current?.click()}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          inputRef.current?.click();
-        }
-      }}
-      className={`cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${className}`}
-    >
-      <input
-        ref={inputRef}
-        type="file"
+    <>
+      <input ref={inputRef} type="file" hidden
         accept="image/png,image/jpeg,image/webp,image/gif,image/bmp"
-        onChange={handleChange}
-        className="sr-only"
-      />
-      {children}
-    </div>
+        onChange={handleChange} />
+      <button type="button" onClick={() => inputRef.current?.click()}
+        className={`min-h-10 items-center justify-center rounded-control border border-border-ink px-4 py-2 text-sm font-semibold ${className}`}>
+        {children ?? 'Choose image'}
+      </button>
+    </>
   );
 }

@@ -1,9 +1,11 @@
 import type { PresetConfig, PresetId } from '../../types/image';
 
+export const DEFAULT_MATTE = '#ffffff';
+
 export const SANITIZE_PRESETS: readonly PresetConfig[] = [
   {
     id: 'whatsapp-doc',
-    name: 'WhatsApp Doc / Telegram File',
+    name: 'WhatsApp Doc',
     tagline: 'High quality, zero EXIF',
     description:
       'Strips GPS, device model, and hidden thumbnails that survive when sending images as Documents.',
@@ -11,33 +13,33 @@ export const SANITIZE_PRESETS: readonly PresetConfig[] = [
       format: 'image/jpeg',
       quality: 0.92,
       resize: { maxWidth: 2560, maxHeight: 2560, maintainAspectRatio: true },
-      backgroundColor: '#ffffff',
+      backgroundColor: DEFAULT_MATTE,
     },
   },
   {
     id: 'public-social',
-    name: 'Public Posting (X / Reddit / Forums)',
+    name: 'Public Posting',
     tagline: 'Balanced size & sharp detail',
     description:
-      'Re-encodes clean pixels at 2048px max dimension with zero camera fingerprint.',
+      'Resize photos for social feeds and remove embedded camera details.',
     options: {
       format: 'image/jpeg',
       quality: 0.9,
       resize: { maxWidth: 2048, maxHeight: 2048, maintainAspectRatio: true },
-      backgroundColor: '#ffffff',
+      backgroundColor: DEFAULT_MATTE,
     },
   },
   {
     id: 'email-safe',
-    name: 'Email Attachment Safe',
+    name: 'Email Safe',
     tagline: 'Compact & attachment-friendly',
     description:
-      'Removes all metadata (which email clients never strip) and shrinks large camera files.',
+      'Reduce attachment size and strip embedded metadata.',
     options: {
       format: 'image/jpeg',
       quality: 0.85,
       resize: { maxWidth: 1920, maxHeight: 1920, maintainAspectRatio: true },
-      backgroundColor: '#ffffff',
+      backgroundColor: DEFAULT_MATTE,
     },
   },
   {
@@ -45,7 +47,7 @@ export const SANITIZE_PRESETS: readonly PresetConfig[] = [
     name: 'Lossless Clean PNG',
     tagline: 'Original resolution, zero quality loss',
     description:
-      'Keeps every pixel identical (ideal for screenshots or LSB watermarks) while erasing all binary headers.',
+      'Keep original dimensions and encode the rendered pixels without lossy compression.',
     options: {
       format: 'image/png',
     },
@@ -55,7 +57,7 @@ export const SANITIZE_PRESETS: readonly PresetConfig[] = [
     name: 'WebP Ultra-Compact',
     tagline: 'Smallest file size for web',
     description:
-      'Modern WebP compression with clean headers—typically 40–70% smaller than JPEG.',
+      'Compress for the web while preserving transparency.',
     options: {
       format: 'image/webp',
       quality: 0.82,

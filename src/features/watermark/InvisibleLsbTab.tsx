@@ -1,443 +1,199 @@
-import {
-  AlertTriangle,
-  Check,
-  Copy,
-  Download,
-  Eye,
-  EyeOff,
-  Lock,
-  ScanSearch,
-  ShieldCheck,
-} from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActionButton } from '../../components/common/ActionButton';
 import { TactileInput } from '../../components/common/TactileInput';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
-import type { LsbCapacityInfo, LsbDecodeResult } from '../../types/watermark';
-import {
-  copyTextToClipboard,
-  downloadBlob,
-  formatBytes,
-  rawPixelsToPngBlob,
-  stripFileExtension,
-} from '../../utils/format';
+import type { LsbDecodeResult } from '../../types/watermark';
+import { copyTextToClipboard, downloadBlob, stripFileExtension } from '../../utils/format';
 import { imageEngine } from '../../workers/workerClient';
 
-type LsbMode = 'embed' | 'decode';
-
-// AES-256-GCM envelope overhead (1B version + 16B salt + 12B IV + 16B GCM tag)
-const CRYPTO_OVERHEAD_BYTES = 45;
+// Version, salt, IV and GCM tag in the PVSB encrypted envelope.
+const ENVELOPE_BYTES = 1 + 16 + 12 + 16;
+const store = useWorkspaceStore.getState;
 
 export function InvisibleLsbTab() {
-  const name = useWorkspaceStore((s) => s.name);
-  const originalBuffer = useWorkspaceStore((s) => s.originalBuffer);
-  const ensureRawPixels = useWorkspaceStore((s) => s.ensureRawPixels);
-  const setProcessedOutput = useWorkspaceStore((s) => s.setProcessedOutput);
-  const setLoading = useWorkspaceStore((s) => s.setLoading);
-  const setError = useWorkspaceStore((s) => s.setError);
-  const showToast = useWorkspaceStore((s) => s.showToast);
-
-  const [mode, setMode] = useState<LsbMode>('embed');
+  const [decode, setDecode] = useState(false);
   const [message, setMessage] = useState('');
-  const [bitsPerChannel, setBitsPerChannel] = useState<1 | 2>(1);
-  const [passphrase, setPassphrase] = useState('');
-  const [showPass, setShowPass] = useState(false);
+  const [password, setPassword] = useState('');
+  const [bits, setBits] = useState<1 | 2>(1);
+  const [capacity, setCapacity] = useState<number>();
+  const [result, setResult] = useState<LsbDecodeResult>();
+  const [output, setOutput] = useState<ArrayBuffer>();
+  const [busy, setBusy] = useState(false);
+  const [session] = useState(() => store().originalBuffer);
+  const [revision] = useState(() => store().revision);
+  const mounted = useRef(false);
+  const current = () => mounted.current && store().originalBuffer === session &&
+    store().revision === revision && store().activeTab === 'watermark';
+  const bytes = new TextEncoder().encode(message).length + (password ? ENVELOPE_BYTES : 0);
+  const tooLarge = capacity !== undefined && bytes > capacity;
 
-  const [capacity, setCapacity] = useState<LsbCapacityInfo | null>(null);
-  const [encodedPngBlob, setEncodedPngBlob] = useState<Blob | null>(null);
-  const [embedding, setEmbedding] = useState(false);
-
-  const [decodePass, setDecodePass] = useState('');
-  const [showDecodePass, setShowDecodePass] = useState(false);
-  const [decoding, setDecoding] = useState(false);
-  const [decodeResult, setDecodeResult] = useState<LsbDecodeResult | null>(null);
-  const [copiedMsg, setCopiedMsg] = useState(false);
-
-  // Reset encoded state when active image changes
   useEffect(() => {
-    setEncodedPngBlob(null);
-    setDecodeResult(null);
-    setCapacity(null);
-  }, [originalBuffer]);
-
-  // Compute live LSB capacity whenever in embed mode or bit depth changes
-  useEffect(() => {
-    if (mode !== 'embed' || !originalBuffer) return;
-    let active = true;
-    (async () => {
-      const pixels = await ensureRawPixels();
-      if (!pixels || !active) return;
-      const cap = await imageEngine.getLsbCapacity(pixels, bitsPerChannel);
-      if (active) setCapacity(cap);
-    })().catch(() => {
-      // Handled by store error state
-    });
+    mounted.current = true;
+    store().setError(null);
     return () => {
-      active = false;
+      if (current()) {
+        store().clearProcessedOutput();
+        store().setLoading(false);
+      }
+      mounted.current = false;
     };
-  }, [mode, bitsPerChannel, originalBuffer, ensureRawPixels]);
+  }, []);
 
-  const usedBytes = useMemo(() => {
-    const raw = new TextEncoder().encode(message).byteLength;
-    if (raw === 0) return 0;
-    return passphrase.trim() ? raw + CRYPTO_OVERHEAD_BYTES : raw;
-  }, [message, passphrase]);
+  useEffect(() => {
+    if (decode) return;
+    let active = true;
+    setCapacity(undefined);
+    const measure = async () => {
+      try {
+        const pixels = await store().ensureRawPixels();
+        if (!active || !current() || !pixels) return;
+        store().setLoading(true, 'Measuring capacity…');
+        const info = await imageEngine.getLsbCapacity(pixels, bits);
+        if (active && current()) setCapacity(info.maxBytes);
+      } catch (error) {
+        if (active && current()) store().setError(error instanceof Error ? error.message : 'Cannot measure capacity.');
+      } finally {
+        if (active && current()) store().setLoading(false);
+      }
+    };
+    void measure();
+    return () => { active = false; };
+  }, [decode, bits]);
 
-  const utilizationPct =
-    capacity && capacity.maxBytes > 0
-      ? Math.min(100, (usedBytes / capacity.maxBytes) * 100)
-      : 0;
-  const isOverflow = Boolean(capacity && usedBytes > capacity.maxBytes);
-
-  const handleEmbed = async () => {
-    if (!message.length || isOverflow) return;
-    setEmbedding(true);
-    setError(null);
-    setLoading(true, 'Embedding LSB watermark…');
-    const start = performance.now();
-
+  const run = async () => {
+    setBusy(true);
+    store().setError(null);
     try {
-      const pixels = await ensureRawPixels();
-      if (!pixels) return;
-
-      const res = await imageEngine.encodeLsbWatermark(pixels, {
-        message,
-        bitsPerChannel,
-        passphrase: passphrase.trim() || undefined,
+      const source = await store().ensureRawPixels();
+      if (!source || !current()) return;
+      store().setLoading(true, decode ? 'Scanning pixels…' : 'Embedding and verifying PNG…');
+      if (decode) {
+        const pixels = output ? await imageEngine.decodeImageToPixels(output) : source;
+        if (!current()) return;
+        const decoded = await imageEngine.decodeLsbWatermark(pixels, password);
+        if (current()) setResult(decoded);
+        return;
+      }
+      const encoded = await imageEngine.encodeLsbWatermark(source, {
+        message, passphrase: password, bitsPerChannel: bits,
       });
-
-      const pngBuf = await imageEngine.encodePixelsToImage(res.pixels, 'image/png');
-      const pngBlob = new Blob([pngBuf], { type: 'image/png' });
-      const previewBlob = await rawPixelsToPngBlob(res.pixels);
-      const durationMs = Number((performance.now() - start).toFixed(1));
-
-      setEncodedPngBlob(pngBlob);
-      setProcessedOutput(previewBlob, {
-        label: `LSB Encoded · ${res.bitsPerChannel}-bit${res.isEncrypted ? ' AES-256' : ''}`,
-        width: res.pixels.width,
-        height: res.pixels.height,
-        durationMs,
-        mimeType: 'image/png',
-        sizeBytes: pngBlob.size,
+      if (!current()) return;
+      const png = await imageEngine.encodePixelsToImage(encoded.pixels, 'image/png');
+      if (!current()) return;
+      const reloaded = await imageEngine.decodeImageToPixels(png);
+      if (!current()) return;
+      const verified = await imageEngine.decodeLsbWatermark(reloaded, password);
+      if (!current()) return;
+      if (verified.message !== message || verified.isEncrypted !== Boolean(password) ||
+          verified.bitsPerChannel !== bits) {
+        throw new Error('PNG verification failed. Nothing was downloaded. Try a different source image.');
+      }
+      const blob = new Blob([png], { type: 'image/png' });
+      setOutput(png);
+      store().setProcessedOutput(blob, {
+        label: 'Verified LSB', mimeType: blob.type, sizeBytes: blob.size,
+        width: source.width, height: source.height,
       });
-
-      showToast(
-        `Embedded ${res.payloadBytes} B (${res.utilizationPercent}% capacity)`,
-        'success'
-      );
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Failed to embed invisible LSB watermark.'
-      );
+      downloadBlob(blob, `${stripFileExtension(store().name)}_lsb.png`);
+    } catch (error) {
+      if (current()) store().setError(error instanceof Error ? error.message : 'Cannot process hidden message.');
     } finally {
-      setEmbedding(false);
-      setLoading(false);
+      if (current()) {
+        setBusy(false);
+        store().setLoading(false);
+      }
     }
   };
 
-  const handleDownloadPng = () => {
-    if (!encodedPngBlob) return;
-    const base = stripFileExtension(name) || 'image';
-    downloadBlob(encodedPngBlob, `${base}_lsb.png`);
-    showToast(`Downloaded ${base}_lsb.png`, 'success');
+  const discard = () => {
+    setOutput(undefined);
+    setResult(undefined);
+    store().clearProcessedOutput();
   };
-
-  const handleScanDecode = async (overridePass?: string) => {
-    setDecoding(true);
-    setError(null);
-    setLoading(true, 'Scanning LSB bit planes…');
-
-    try {
-      const pixels = await ensureRawPixels();
-      if (!pixels) return;
-      const result = await imageEngine.decodeLsbWatermark(
-        pixels,
-        overridePass ?? (decodePass.trim() || undefined)
-      );
-      setDecodeResult(result);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Failed to decode LSB watermark.'
-      );
-    } finally {
-      setDecoding(false);
-      setLoading(false);
-    }
+  const switchMode = (next: boolean) => {
+    if (decode === next) return;
+    if (!next) discard();
+    setDecode(next);
+    setPassword('');
+    store().setLoading(false);
+    store().setError(null);
   };
-
-  const handleCopyDecoded = async () => {
-    if (!decodeResult?.message) return;
-    if (await copyTextToClipboard(decodeResult.message)) {
-      setCopiedMsg(true);
-      window.setTimeout(() => setCopiedMsg(false), 1800);
-    }
-  };
+  const jpeg = !output && session && new Uint8Array(session)[0] === 255 && new Uint8Array(session)[1] === 216;
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Sub-tabs: Embed / Decode */}
-      <div className="grid grid-cols-2 gap-1.5 rounded-control border border-border-ink bg-surface-2 p-1">
-        <button
-          type="button"
-          onClick={() => setMode('embed')}
-          className={`rounded-control py-1.5 text-xs font-semibold cursor-pointer ${
-            mode === 'embed'
-              ? 'bg-accent text-accent-ink border border-border-ink'
-              : 'text-ink-secondary hover:text-ink-primary'
-          }`}
-        >
-          Embed Message
-        </button>
-        <button
-          type="button"
-          onClick={() => setMode('decode')}
-          className={`rounded-control py-1.5 text-xs font-semibold cursor-pointer ${
-            mode === 'decode'
-              ? 'bg-accent text-accent-ink border border-border-ink'
-              : 'text-ink-secondary hover:text-ink-primary'
-          }`}
-        >
-          Decode / Verify
-        </button>
+      <div className="grid grid-cols-2 gap-2">
+        <ActionButton disabled={busy} variant={!decode ? 'primary' : 'secondary'} aria-pressed={!decode}
+          onClick={() => switchMode(false)}>Encode</ActionButton>
+        <ActionButton disabled={busy} variant={decode ? 'primary' : 'secondary'} aria-pressed={decode}
+          onClick={() => switchMode(true)}>Decode</ActionButton>
       </div>
-
-      {mode === 'embed' ? (
-        <div className="flex flex-col gap-3.5">
-          <div className="flex flex-col gap-1.5">
-            <label
-              htmlFor="lsb-message"
-              className="text-xs font-semibold text-ink-secondary pl-1"
-            >
-              Secret Message (UTF-8 / Emoji supported)
-            </label>
-            <textarea
-              id="lsb-message"
-              rows={3}
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              placeholder="Enter hidden recipient ID, memo, or verification tag…"
-              className="w-full rounded-table bg-surface-1 border border-border-ink p-3 text-sm text-ink-primary placeholder:text-ink-muted shadow-tactile focus:outline-2 focus:outline-offset-1 focus:outline-accent resize-y"
-            />
-          </div>
-
-          {/* Live Byte Capacity Meter */}
-          <div className="space-y-1.5 rounded-table border border-border-ink bg-surface-2 p-3">
-            <div className="flex items-center justify-between text-[11px]">
-              <span className="font-semibold text-ink-secondary">Capacity Meter</span>
-              <span
-                className={`tabular-mono font-semibold ${
-                  isOverflow ? 'text-danger' : 'text-ink-primary'
-                }`}
-              >
-                {formatBytes(usedBytes)} /{' '}
-                {capacity ? formatBytes(capacity.maxBytes) : '…'}
-              </span>
-            </div>
-            <div className="h-2 w-full overflow-hidden rounded-control border border-border-ink bg-surface-1">
-              <div
-                style={{ width: `${utilizationPct}%` }}
-                className={`h-full transition-all duration-150 ${
-                  isOverflow ? 'bg-danger' : 'bg-accent'
-                }`}
-              />
-            </div>
-            {capacity && (
-              <p className="tabular-mono text-[10px] text-ink-muted">
-                {capacity.opaquePixelCount.toLocaleString()} opaque px ·{' '}
-                {capacity.overheadBytes} B framing overhead
-                {passphrase.trim() ? ' + 45 B AES-GCM' : ''}
-              </p>
-            )}
-          </div>
-
-          {/* Bit Depth Toggle */}
-          <div className="space-y-1.5">
-            <span className="text-xs font-semibold text-ink-secondary">Bit Density</span>
-            <div className="grid grid-cols-2 gap-1.5">
-              {([1, 2] as const).map((bits) => (
-                <button
-                  key={bits}
-                  type="button"
-                  onClick={() => setBitsPerChannel(bits)}
-                  className={`rounded-control border py-1.5 text-xs font-semibold cursor-pointer ${
-                    bitsPerChannel === bits
-                      ? 'bg-accent text-accent-ink border-border-ink tactile-press-sm'
-                      : 'bg-surface-2 text-ink-primary border-border-subtle hover:bg-surface-1'
-                  }`}
-                >
-                  {bits === 1 ? '1-bit Stealth' : '2-bit High Capacity'}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Optional AES-256-GCM Passphrase */}
-          <div className="relative">
-            <TactileInput
-              id="lsb-pass"
-              type={showPass ? 'text' : 'password'}
-              label="Optional AES-256-GCM Passphrase"
-              value={passphrase}
-              onChange={(e) => setPassphrase(e.target.value)}
-              placeholder="Leave blank for unencrypted UTF-8"
-              leadingIcon={<Lock className="h-3.5 w-3.5" aria-hidden="true" />}
-              className="pr-10"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPass((v) => !v)}
-              aria-label={showPass ? 'Hide passphrase' : 'Show passphrase'}
-              className="absolute right-3 bottom-2 text-ink-secondary hover:text-ink-primary cursor-pointer"
-            >
-              {showPass ? (
-                <EyeOff className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <Eye className="h-4 w-4" aria-hidden="true" />
-              )}
-            </button>
-          </div>
-
-          {/* Lossless Warning */}
-          <div className="flex items-start gap-2 rounded-table border border-warning bg-warning-soft px-3 py-2 text-xs text-ink-primary">
-            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-warning" aria-hidden="true" />
-            <span>
-              <strong>Lossless PNG required:</strong> Saving as JPEG or sending via
-              WhatsApp/Instagram compression will destroy hidden LSB bits.
-            </span>
-          </div>
-
-          <ActionButton
-            variant="primary"
-            size="lg"
-            className="w-full"
-            isLoading={embedding}
-            disabled={!message.length || isOverflow}
-            onClick={() => void handleEmbed()}
-          >
-            Embed &amp; Preview
-          </ActionButton>
-
-          {encodedPngBlob && (
-            <ActionButton
-              variant="secondary"
-              size="md"
-              className="w-full"
-              icon={<Download className="h-4 w-4" aria-hidden="true" />}
-              onClick={handleDownloadPng}
-            >
-              Download Lossless PNG ({formatBytes(encodedPngBlob.size)})
-            </ActionButton>
+      {decode ? (
+        <>
+          <p className="text-sm">Scan {output ? 'the newly embedded PNG' : 'the original image'} at both bit depths.</p>
+          {output && <ActionButton disabled={busy} onClick={discard}>Use original instead</ActionButton>}
+          {result?.requiresPassphrase && (
+            <TactileInput id="wm-unlock" label="Passphrase required" type="password" autoComplete="off"
+              value={password} disabled={busy} onChange={e => setPassword(e.target.value)} />
           )}
-        </div>
+          <ActionButton variant="primary" isLoading={busy} onClick={run}
+            disabled={!!result?.requiresPassphrase && !password}>
+            {result?.requiresPassphrase ? 'Unlock message' : 'Scan for watermark'}
+          </ActionButton>
+          {result && (
+            <div className="terminal" role="status">
+              {result.error ? <p className="text-leak">[ERROR] {result.error}</p> :
+                result.message !== undefined ? (
+                  <>
+                    <p className="text-signal">[VERIFIED] {result.bitsPerChannel}-bit · {result.isEncrypted ? 'AES-GCM' : 'Plain text'}</p>
+                    <p className="whitespace-pre-wrap mt-2">{result.message}</p>
+                  </>
+                ) : result.requiresPassphrase ? '[LOCKED] Enter the passphrase above.' :
+                  jpeg ? '[JPEG] No payload found. Lossy compression can destroy hidden bits. Try the original PNG.' :
+                    '[SCAN] No Vajrapix payload found.'}
+            </div>
+          )}
+          {result?.message !== undefined && <ActionButton onClick={async () => {
+            const copied = await copyTextToClipboard(result.message!);
+            if (current()) store().showToast(copied ? 'Message copied' : 'Clipboard unavailable', copied ? 'success' : 'danger');
+          }}>Copy message</ActionButton>}
+        </>
       ) : (
-        <div className="flex flex-col gap-3.5">
-          <p className="text-xs text-ink-secondary leading-relaxed">
-            Auto-scans both 1-bit and 2-bit LSB planes of the active image and verifies
-            its framing CRC32 checksum.
-          </p>
-
-          <ActionButton
-            variant="primary"
-            size="lg"
-            className="w-full"
-            isLoading={decoding}
-            icon={<ScanSearch className="h-4 w-4" aria-hidden="true" />}
-            onClick={() => void handleScanDecode()}
-          >
-            Scan Image for Hidden Payload
-          </ActionButton>
-
-          {decodeResult && (
-            <div className="space-y-3 rounded-table border border-border-ink bg-surface-1 p-4">
-              {decodeResult.found && decodeResult.message !== undefined ? (
-                <>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-control border border-accent bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold text-ink-primary">
-                      <ShieldCheck className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-                      Verified Intact
-                    </span>
-                    <span className="tabular-mono text-[11px] text-ink-secondary">
-                      {decodeResult.bitsPerChannel}-bit
-                      {decodeResult.isEncrypted ? ' · AES-256-GCM' : ' · Plain UTF-8'}
-                    </span>
-                  </div>
-
-                  <div className="rounded-table border border-border-subtle bg-surface-2 p-3 tabular-mono text-xs text-ink-primary whitespace-pre-wrap break-words">
-                    {decodeResult.message}
-                  </div>
-
-                  <ActionButton
-                    variant="secondary"
-                    size="sm"
-                    icon={
-                      copiedMsg ? (
-                        <Check className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-                      ) : (
-                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                      )
-                    }
-                    onClick={() => void handleCopyDecoded()}
-                  >
-                    {copiedMsg ? 'Copied' : 'Copy Secret Message'}
-                  </ActionButton>
-                </>
-              ) : decodeResult.requiresPassphrase ? (
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-ink-primary">
-                    <Lock className="h-4 w-4 text-accent" aria-hidden="true" />
-                    <span>Encrypted Payload Detected — Passphrase Required</span>
-                  </div>
-                  {decodeResult.error && (
-                    <p className="rounded-table border border-danger bg-danger-soft px-3 py-2 text-xs text-danger">
-                      {decodeResult.error}
-                    </p>
-                  )}
-                  <div className="relative">
-                    <TactileInput
-                      id="lsb-decode-pass"
-                      type={showDecodePass ? 'text' : 'password'}
-                      value={decodePass}
-                      onChange={(e) => setDecodePass(e.target.value)}
-                      placeholder="Enter passphrase to decrypt…"
-                      className="pr-10"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowDecodePass((v) => !v)}
-                      aria-label={showDecodePass ? 'Hide passphrase' : 'Show passphrase'}
-                      className="absolute right-3 bottom-2 text-ink-secondary hover:text-ink-primary cursor-pointer"
-                    >
-                      {showDecodePass ? (
-                        <EyeOff className="h-4 w-4" aria-hidden="true" />
-                      ) : (
-                        <Eye className="h-4 w-4" aria-hidden="true" />
-                      )}
-                    </button>
-                  </div>
-                  <ActionButton
-                    variant="primary"
-                    size="sm"
-                    isLoading={decoding}
-                    disabled={!decodePass.trim()}
-                    onClick={() => void handleScanDecode(decodePass.trim())}
-                  >
-                    Decrypt Payload
-                  </ActionButton>
-                </div>
-              ) : (
-                <div className="space-y-1 text-xs">
-                  <p className="font-semibold text-ink-primary">
-                    {decodeResult.error ? 'Integrity Error' : 'No Payload Found'}
-                  </p>
-                  <p className="text-ink-secondary">
-                    {decodeResult.error ??
-                      'No Vajrapix LSB header was detected in this image.'}
-                  </p>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+        <>
+          <label className="grid gap-2 text-sm">
+            Hidden message
+            <textarea className="min-h-24 rounded-control border border-border-ink p-2"
+              value={message} disabled={busy} spellCheck={false}
+              onChange={e => { discard(); setMessage(e.target.value); }} />
+          </label>
+          <TactileInput id="wm-password" label="Optional AES-256-GCM passphrase" type="password"
+            autoComplete="new-password" value={password} disabled={busy}
+            onChange={e => { discard(); setPassword(e.target.value); }} />
+          <div className="grid grid-cols-2 gap-2">
+            {([1, 2] as const).map(n => (
+              <ActionButton key={n} disabled={busy} variant={bits === n ? 'primary' : 'secondary'}
+                aria-pressed={bits === n} onClick={() => {
+                  if (bits === n) return;
+                  discard();
+                  setCapacity(undefined);
+                  setBits(n);
+                }}>{n}-bit</ActionButton>
+            ))}
+          </div>
+          <div className="terminal" role="status">
+            <p className={tooLarge ? 'text-leak' : 'text-signal'}>
+              [LSB] {bytes} / {capacity ?? '…'} bytes {password && '(includes 45 encryption bytes)'}
+            </p>
+            <progress aria-label="Payload capacity" className="w-full accent-signal"
+              max={capacity || 1} value={bytes} />
+            {capacity === 0 ? <p>Too few opaque pixels. Choose a larger, opaque image.</p> :
+              tooLarge && <p>Shorten the message or use a larger image.</p>}
+            {output && <p>[VERIFIED] Exported PNG decoded successfully.</p>}
+          </div>
+          <p className="text-sm text-ink-secondary">Keep the lossless PNG. JPEG, resizing and WhatsApp photo compression can destroy the message.</p>
+          <ActionButton variant="primary" isLoading={busy} disabled={!message || capacity === undefined || tooLarge}
+            onClick={run}>Embed &amp; Download PNG</ActionButton>
+        </>
       )}
     </div>
   );

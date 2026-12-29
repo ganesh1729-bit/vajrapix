@@ -1,3 +1,4 @@
+import { omitGeneratedProfiles } from './generatedProfiles';
 import type {
   ExportFormat,
   ImageDimensions,
@@ -15,6 +16,12 @@ function assertOffscreenCanvas(): void {
   }
 }
 
+export function checkEncodedType(blob: Blob, expected: ExportFormat): void {
+  if (blob.type !== expected || blob.size === 0) {
+    throw new Error(`This browser could not encode ${expected}. Choose another format.`);
+  }
+}
+
 export function computeTargetDimensions(
   srcWidth: number,
   srcHeight: number,
@@ -22,6 +29,12 @@ export function computeTargetDimensions(
 ): ImageDimensions {
   if (!Number.isFinite(srcWidth) || !Number.isFinite(srcHeight) || srcWidth <= 0 || srcHeight <= 0) {
     throw new Error('Source image dimensions must be positive numbers.');
+  }
+
+  for (const dimension of [resize?.maxWidth, resize?.maxHeight]) {
+    if (dimension !== undefined && (!Number.isSafeInteger(dimension) || dimension < 1)) {
+      throw new Error('Resize limits must be positive whole pixels.');
+    }
   }
 
   const cleanSrcW = Math.max(1, Math.round(srcWidth));
@@ -123,6 +136,7 @@ export async function encodeRawPixelsToBuffer(
     quality: format === 'image/png' ? undefined : clampedQuality,
   });
 
+  checkEncodedType(outBlob, format);
   return outBlob.arrayBuffer();
 }
 
@@ -167,7 +181,8 @@ export async function stripMetadataAndExport(
       type: options.format,
       quality,
     });
-    const outBuffer = await outBlob.arrayBuffer();
+    checkEncodedType(outBlob, options.format);
+    const outBuffer = omitGeneratedProfiles(await outBlob.arrayBuffer(), options.format);
     const outputBytes = outBuffer.byteLength;
     const savingsPercent =
       originalBytes > 0

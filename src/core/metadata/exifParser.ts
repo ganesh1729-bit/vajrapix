@@ -1,4 +1,4 @@
-import exifr from 'exifr';
+import { readTags } from './tagReader';
 import type {
   BinaryChunkInfo,
   GpsCoordinates,
@@ -9,7 +9,7 @@ import type {
 } from '../../types/metadata';
 import { isPng, parsePngChunks } from '../binary/pngChunks';
 import { isJpeg, parseJpegSegments } from '../binary/jpegSegments';
-import { extractEmbeddedThumbnail } from './thumbnailExtractor';
+import { parseWebpChunks } from '../binary/webpChunks';
 
 /**
  * Structural tags emitted by normal image encoders (not personal leaks).
@@ -156,21 +156,7 @@ function formatTagValue(val: unknown): string {
   if (val instanceof Uint8Array) {
     return `<Binary ${val.byteLength} bytes>`;
   }
-  if (Array.isArray(val)) {
-    return val
-      .slice(0, 8)
-      .map((v) => String(v))
-      .join(', ')
-      .concat(val.length > 8 ? ` (+${val.length - 8} more)` : '');
-  }
-  if (typeof val === 'object') {
-    try {
-      const json = JSON.stringify(val);
-      return json.length > 160 ? `${json.slice(0, 160)}…` : json;
-    } catch {
-      return '[Object]';
-    }
-  }
+  if (typeof val === 'object') return JSON.stringify(val);
   return String(val).trim();
 }
 
@@ -230,28 +216,9 @@ export async function parseImageMetadata(
     binaryChunks = parseJpegSegments(bytes);
   }
 
-  let rawTags: Record<string, unknown> = {};
-  try {
-    const parsed = await exifr.parse(bytes, {
-      tiff: true,
-      xmp: true,
-      icc: true,
-      iptc: true,
-      jfif: false,
-      ihdr: false,
-      gps: true,
-      translateValues: true,
-      mergeOutput: true,
-    });
-    if (parsed && typeof parsed === 'object') {
-      rawTags = parsed as Record<string, unknown>;
-    }
-  } catch {
-    // Graceful fallback: binary chunk data still works even on malformed EXIF
-    rawTags = {};
-  }
+  if (format === 'webp') binaryChunks = parseWebpChunks(bytes);
 
-  const thumbnail = await extractEmbeddedThumbnail(bytes);
+  const { rawTags, thumbnail, extracted } = await readTags(bytes, format, binaryChunks);
   const gps = extractGps(rawTags);
   const device = buildDeviceString(rawTags);
 
@@ -267,8 +234,8 @@ export async function parseImageMetadata(
   const dateTaken = dateCandidate ? formatTagValue(dateCandidate) || undefined : undefined;
 
   const entries: MetadataEntry[] = [];
-  for (const [key, value] of Object.entries(rawTags)) {
-    if (STRUCTURAL_IGNORED_KEYS.has(key)) continue;
+  for (const [key, value] of extracted) {
+    if (key.startsWith('jfif.') || STRUCTURAL_IGNORED_KEYS.has(key)) continue;
     const formatted = formatTagValue(value);
     if (!formatted) continue;
 
@@ -283,16 +250,14 @@ export async function parseImageMetadata(
 
   // Surface raw PNG text chunks / JPEG COM segments that exifr may not expose
   for (const chunk of binaryChunks) {
-    if (!chunk.isPrivacyMetadata || !chunk.preview) continue;
-    const alreadyCovered =
-      chunk.type.startsWith('APP1') || chunk.type === 'eXIf';
-    if (alreadyCovered) continue;
-
+    if (!chunk.isPrivacyMetadata) continue;
+    const value = chunk.preview || chunk.length + ' bytes';
+    const label = ['tEXt', 'zTXt', 'iTXt'].includes(chunk.type) ? value.split(':')[0] : undefined;
     entries.push({
       key: `Binary:${chunk.type}@${chunk.offset}`,
-      label: `Raw ${chunk.type}`,
-      value: chunk.preview,
-      category: 'other',
+      label: label || chunk.type,
+      value,
+      category: label === 'Camera' ? 'device' : categorizeKey(label || chunk.type),
       isSensitive: true,
     });
   }

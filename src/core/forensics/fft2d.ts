@@ -111,7 +111,7 @@ export function computeFftSpectrum(
   const imag = new Float64Array(size * size);
 
   // Center-crop if larger than working size (preserves exact pixel frequency spacing)
-  // or bilinearly sample if source is smaller than 64px.
+  // or nearest-neighbor sample if source is smaller than 64px.
   const useCrop = src.width >= size && src.height >= size;
   const cropX = Math.floor((src.width - size) / 2);
   const cropY = Math.floor((src.height - size) / 2);
@@ -176,7 +176,8 @@ export function computeFftSpectrum(
     for (let x = 0; x < size; x++) {
       const sx = (x + half) % size;
       const idx = y * size + x;
-      const logMag = Math.log1p(Math.hypot(real[idx]!, imag[idx]!));
+      // Avoid normalizing accumulated mean subtraction error into a false peak.
+      const logMag = idx === 0 ? 0 : Math.log1p(Math.hypot(real[idx]!, imag[idx]!));
       mags[sy * size + sx] = logMag;
       if (logMag > maxMag) maxMag = logMag;
     }

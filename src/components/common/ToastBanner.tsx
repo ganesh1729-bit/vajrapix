@@ -26,10 +26,10 @@ export function ToastBanner() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-auto"
+      className="max-w-[90vw] w-max break-all fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-auto"
     >
       <div
-        className={`inline-flex items-center gap-2 rounded-control border px-4 py-2 text-xs font-semibold shadow-tactile ${toneClass}`}
+        className={`inline-flex max-w-full items-center gap-2 rounded-control border px-4 py-2 text-xs font-semibold shadow-tactile ${toneClass}`}
       >
         <Icon className="h-3.5 w-3.5 shrink-0 text-ink-primary" aria-hidden="true" />
         <span>{toast.text}</span>

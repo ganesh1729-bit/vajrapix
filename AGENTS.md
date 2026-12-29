@@ -24,12 +24,12 @@ Vajrapix combines everyday image utility with deep privacy forensics and applied
 
 ---
 
-## 3. Repository Map & Protected Zones
+## 3. Repository Map & Ownership
 
 ```text
 vajrapix/
 ├── index.html                        # App shell + strict CSP (DO NOT loosen)
-├── package.json                      # Dependencies & scripts (v0 locked)
+├── package.json                      # Dependencies & scripts
 ├── tsconfig.json                     # Strict TS (noUncheckedIndexedAccess: true)
 ├── vite.config.ts                    # Vite + React + Tailwind v4 + ES Worker
 ├── vitest.config.ts                  # Vitest pure-node test runner
@@ -39,46 +39,45 @@ vajrapix/
 │   ├── ARCHITECTURE.md               # System data flow documentation
 │   └── ROADMAP.md                    # Detailed v0-v5 milestones
 ├── public/
-│   └── favicon.svg                   # Minimalist brand icon (TO BUILD in v0)
+│   └── favicon.svg                   # Minimalist brand icon
 ├── src/
-│   ├── types/                        # [LOCKED CORE] Shared TS interfaces
+│   ├── types/                        # Shared TS interfaces
 │   │   ├── image.ts
 │   │   ├── metadata.ts
 │   │   ├── forensics.ts
 │   │   └── watermark.ts
-│   ├── core/                         # [LOCKED CORE] Pure TS engine (Zero React/DOM)
+│   ├── core/                         # Pure TS engine (Zero React/DOM)
 │   │   ├── binary/                   # pngChunks.ts, jpegSegments.ts
 │   │   ├── metadata/                 # exifParser.ts, thumbnailExtractor.ts, riskScorer.ts
 │   │   ├── sanitizer/                # stripAndExport.ts, presets.ts, verifyClean.ts
 │   │   ├── forensics/                # bitPlane.ts, contrastStretch.ts, colorChannels.ts, fft2d.ts
 │   │   └── watermark/                # visibleOverlay.ts, lsbCodec.ts, payloadCrypto.ts
-│   ├── workers/                      # [LOCKED CORE] Comlink Web Worker layer
+│   ├── workers/                      # Comlink Web Worker layer
 │   │   ├── image.worker.ts
 │   │   └── workerClient.ts           # Main UI entry point: `imageEngine`
-│   ├── store/                        # [TO BUILD in v0] Zustand workspace store
+│   ├── store/                        # Zustand workspace store
 │   │   └── useWorkspaceStore.ts
-│   ├── components/                   # [TO BUILD in v0] Shared design-system UI
+│   ├── components/                   # Shared design-system UI
 │   │   ├── layout/                   # Navbar.tsx, WorkspaceShell.tsx
 │   │   └── common/                   # Dropzone.tsx, CanvasViewport.tsx, PrivacyBadge.tsx,
 │   │                                 # EmptyState.tsx, ActionButton.tsx
-│   ├── features/                     # [TO BUILD in v0] Feature-sliced tabs
+│   ├── features/                     # Feature-sliced tabs
 │   │   ├── inspector/                # InspectorView.tsx, RiskSummaryCard.tsx,
 │   │   │                             # LeakedThumbnailBox.tsx, MetadataTable.tsx
 │   │   ├── sanitizer/                # SanitizerView.tsx, PresetSelector.tsx, CleanProofReport.tsx
 │   │   ├── forensics/                # ForensicsView.tsx, FilterControls.tsx, ForensicPresets.tsx
 │   │   └── watermark/                # WatermarkView.tsx, VisibleTab.tsx, InvisibleLsbTab.tsx
 │   ├── index.css                     # Tailwind v4 tokens (already configured)
-│   ├── App.tsx                       # [TO BUILD in v0] Root shell + tab routing + global Dropzone
-│   └── main.tsx                      # [TO BUILD in v0] React 19 root mount
-└── tests/                            # [TO BUILD in v0] Vitest suite for src/core/
+│   ├── App.tsx                       # Root shell + tab routing + global Dropzone
+│   └── main.tsx                      # React 19 root mount
+└── tests/                            # Vitest suite for src/core/
     ├── setup.ts
     ├── fixtures/syntheticImages.ts
     └── core/                         # lsbCodec, bitPlane, fft2d, pngChunks, riskScorer tests
 ```
 
-### Protected Core Rule (CRITICAL)
-- `src/types/`, `src/core/`, and `src/workers/` are **already implemented and pass strict `tsc --noEmit`**.
-- **DO NOT** rewrite, delete, or change signatures inside `src/core/`, `src/types/`, or `src/workers/` during UI work unless you uncover a verified bug (in which case, explain the bug clearly and add a regression test).
+### Codex development
+Codex may refactor the complete core, shared contracts, workers and UI. Preserve offline zero-upload operation and bundle dependencies locally. During parallel work the lead owns shared files and dependency changes. Test changed behavior.
 - **DO NOT** import `src/core/` algorithms directly into React components (except `SANITIZE_PRESETS` / `getPresetById` from `src/core/sanitizer/presets.ts` and `import type` from `src/types/`). All heavy computation MUST go through `imageEngine` in `src/workers/workerClient.ts`.
 
 ---
@@ -92,7 +91,7 @@ import { imageEngine, terminateImageWorker } from '../workers/workerClient';
 import { SANITIZE_PRESETS, getPresetById } from '../core/sanitizer/presets';
 ```
 
-- `imageEngine.inspectImage(buffer: ArrayBuffer): Promise<{ metadata: ParsedMetadata; risk: PrivacyRiskReport }>`
+- `imageEngine.inspectImage(buffer: ArrayBuffer, filename?: string): Promise<InspectResult>`
   - Extracts EXIF/XMP/IPTC/ICC, GPS (`googleMapsUrl`), device, software, timestamps, raw binary chunks (`PNG tEXt/iTXt/eXIf`, `JPEG APP1-APP15/COM`), leaked uncropped EXIF preview thumbnail (`metadata.thumbnail.bytes`), and a 0–100 `risk` report (`level: 'safe' | 'caution' | 'high'`, `findings[]`).
 - `imageEngine.sanitizeImage(buffer: ArrayBuffer, options: SanitizeOptions): Promise<{ result: SanitizeResult; proof: CleanProofReport }>`
   - Re-encodes raw pixels to strip 100% of binary metadata, applies optional resize/format/quality, and independently re-parses the output to return a `CleanProofReport` (`isVerifiedClean`, `originalTagCount`, `remainingTagCount`, `removedFields[]`).
@@ -101,7 +100,7 @@ import { SANITIZE_PRESETS, getPresetById } from '../core/sanitizer/presets';
 - `imageEngine.encodePixelsToImage(pixels: RawPixelBuffer, format: ExportFormat, quality?: number): Promise<ArrayBuffer>`
   - Encodes modified `RawPixelBuffer` back to downloadable PNG/JPEG/WebP bytes. **ALWAYS use `'image/png'` when exporting LSB invisible watermarks.**
 - `imageEngine.runForensics(pixels: RawPixelBuffer, params: ForensicParams): Promise<ForensicResult>`
-  - Supports 5 modes: `'bitplane'` (bits 0–7, channel `'r'|'g'|'b'|'rgb'`), `'clahe'` (`clipLimit`, `tileGridSize`), `'levels'` (`blackPoint`, `whitePoint`, `gamma`), `'channel'` (`'r'|'g'|'b'|'luminance'|'chroma-diff'`, `invert`), and `'fft'` (centered 2D FFT magnitude spectrum).
+  - Supports ELA plus five modes: `'bitplane'` (bits 0–7, channel `'r'|'g'|'b'|'rgb'`), `'clahe'` (`clipLimit`, `tileGridSize`), `'levels'` (`blackPoint`, `whitePoint`, `gamma`), `'channel'` (`'r'|'g'|'b'|'luminance'|'chroma-diff'`, `invert`), and `'fft'` (centered 2D FFT magnitude spectrum).
 - `imageEngine.applyVisibleWatermark(pixels: RawPixelBuffer, opts: VisibleWatermarkOpts): Promise<RawPixelBuffer>`
   - Renders tiled or anchored visible text watermarks (`opacity`, `fontSize`, `color`, `angleDeg`, `position`).
 - `imageEngine.getLsbCapacity(pixels: RawPixelBuffer, bitsPerChannel?: 1 | 2): Promise<LsbCapacityInfo>`
@@ -116,12 +115,12 @@ import { SANITIZE_PRESETS, getPresetById } from '../core/sanitizer/presets';
 ## 5. Active Milestone: `v0` UI, Store & Tests Specification
 
 ### Design System & Visual Direction
-- **Aesthetic:** Minimalist, clean, high-contrast dark security studio (inspired by pro developer tools). Zero clutter, crisp borders, fast visual feedback.
+- **Aesthetic:** Minimalist, clean, Warm Stone studio with dark Matrix readouts (inspired by pro developer tools). Zero clutter, crisp borders, fast visual feedback.
 - **Tailwind CSS v4 Only:** Use the semantic tokens already defined in `src/index.css` (`bg-surface-0`, `bg-surface-1`, `bg-surface-2`, `border-border-subtle`, `text-accent`, `text-warning`, `text-danger`, `font-mono`). Do NOT create `tailwind.config.js` or `postcss.config.js`.
 - **Typography:** Clean sans-serif for labels and headings; `font-mono` for byte counts, dimensions, GPS coordinates, hex/chunk offsets, bit planes, and processing times (`durationMs`).
 - **Layout (`WorkspaceShell`):**
   - Top `Navbar`: Vajrapix logo/wordmark, 4 tool tabs (**Inspector**, **Sanitizer**, **Forensics**, **Watermark**), active file pill + `"Load New / Clear"` button, and a subtle emerald `"0 Bytes Uploaded · Local"` badge.
-  - Responsive 2-column workspace: **Left (~60–65%)** interactive `CanvasViewport` with zoom/pan/fit controls and optional Before/After comparison slider; **Right (~35–40%)** active tool panel. Collapses cleanly into stacked layout on smaller viewports.
+  - Responsive 2-column workspace: **Left (~54%)** interactive `CanvasViewport` with zoom/pan/fit controls and optional Before/After comparison slider; **Right (~46%)** active tool panel. Collapses cleanly into stacked layout on smaller viewports.
 
 ### Global UX Essentials (Make It Effortless)
 1. **Single Shared Session (`useWorkspaceStore.ts`):** Dropping or pasting an image loads it once (`file`, `name`, `mimeType`, `originalBuffer`, `previewUrl`, `dimensions`, cached `inspectResult`, cached `rawPixels`, and active `processedPixels`/`processedUrl`). Users can switch seamlessly across all 4 tabs without re-uploading.
@@ -173,7 +172,7 @@ Implement fast pure-core tests in Vitest covering:
 
 ## 7. Full Product Roadmap (`v1` → `v5`) — Strategic Context Only
 
-> **SCOPE GUARDRAIL:** The current active milestone is **`v0` ONLY**. Do NOT install `v1–v5` packages or build `v1–v5` features until `v0` is merged and the user explicitly instructs moving to the next milestone. Design `v0` UI navigation and state cleanly so future tabs slot in without refactoring.
+> Codex overhaul includes ELA, deep inspection and custom logos. Other roadmap items require explicit user scope.
 
 ### `v1` — The `.vj` Encrypted Image Format & Biometric Vault
 - **Custom Binary Container (`.vj` v1.0):**
@@ -212,10 +211,11 @@ Implement fast pure-core tests in Vitest covering:
 ---
 
 ## 8. Git Workflow & Required Verification
-- Active UI development happens on branch `feat/ui-v0`; `main` holds the clean verified baseline.
-- Before marking ANY task complete, run and confirm **0 errors** across all three commands:
+- Work locally on feat/codex-overhaul. No remote PR.
+- Before marking ANY task complete, run and confirm **0 errors** across all four commands:
   ```bash
   npm run typecheck
   npm run test
+  npm run lint
   npm run build
   ```

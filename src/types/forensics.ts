@@ -1,6 +1,6 @@
 import type { RawPixelBuffer } from './image';
 
-export type ForensicMode = 'bitplane' | 'clahe' | 'levels' | 'channel' | 'fft';
+export type ForensicMode = 'bitplane' | 'clahe' | 'levels' | 'channel' | 'fft' | 'ela';
 
 export type ColorChannel = 'r' | 'g' | 'b' | 'luminance' | 'chroma-diff';
 
@@ -43,7 +43,14 @@ export interface FftParams {
   maxSize?: number;
 }
 
+export interface ElaParams {
+  mode: 'ela';
+  quality: number;
+  gain: number;
+}
+
 export type ForensicParams =
+  | ElaParams
   | BitPlaneParams
   | ClaheParams
   | LevelsParams

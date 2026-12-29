@@ -4,7 +4,7 @@ import { PanelCard } from '../../components/common/PanelCard';
 import { TactileInput, TactileSelect } from '../../components/common/TactileInput';
 import { TactileSlider } from '../../components/common/TactileSlider';
 import { TactileCheckbox, TactileToggle } from '../../components/common/TactileToggle';
-import { SANITIZE_PRESETS } from '../../core/sanitizer/presets';
+import { DEFAULT_MATTE, SANITIZE_PRESETS } from '../../core/sanitizer/presets';
 import type { ExportFormat, PresetId, SanitizeOptions } from '../../types/image';
 import { formatMimeShort } from '../../utils/format';
 
@@ -45,7 +45,7 @@ export function PresetSelector({
   };
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-4">
       {/* 5 Platform Presets */}
       <div className="grid grid-cols-1 gap-2">
         {SANITIZE_PRESETS.map((preset) => {
@@ -64,13 +64,13 @@ export function PresetSelector({
               type="button"
               onClick={() => onSelectPreset(preset.id)}
               aria-pressed={active}
-              className={`flex flex-col items-start gap-1 rounded-table border px-4 py-3 text-left cursor-pointer ${
+              className={`flex flex-col items-start gap-1 rounded-table border px-4 py-2 text-left cursor-pointer ${
                 active
                   ? 'border-border-ink bg-accent text-accent-ink tactile-press-sm'
                   : 'border-border-ink bg-surface-1 text-ink-primary hover:bg-surface-2'
               }`}
             >
-              <div className="flex w-full items-center justify-between gap-2">
+              <div className="flex w-full flex-wrap items-center justify-between gap-2">
                 <span className="text-sm font-semibold">{preset.name}</span>
                 <span
                   className={`tabular-mono rounded-control border px-2 py-0.5 text-[10px] font-semibold ${
@@ -82,13 +82,7 @@ export function PresetSelector({
                   {formatMimeShort(preset.options.format)} · {qText} · {dimText}
                 </span>
               </div>
-              <p
-                className={`text-xs ${
-                  active ? 'text-accent-ink/85' : 'text-ink-secondary'
-                }`}
-              >
-                {preset.description}
-              </p>
+              {active && <span className="text-xs">{preset.description}</span>}
             </button>
           );
         })}
@@ -114,7 +108,7 @@ export function PresetSelector({
         </button>
 
         {customOpen && (
-          <div className="flex flex-col gap-3.5 border-t border-border-ink p-4">
+          <div className="flex flex-col gap-4 border-t border-border-ink p-4">
             <TactileSelect
               id="sanitizer-format"
               label="Output Format"
@@ -144,7 +138,7 @@ export function PresetSelector({
               />
             )}
 
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-2 gap-2">
               <TactileInput
                 id="sanitizer-max-w"
                 label="Max Width (px)"
@@ -196,14 +190,14 @@ export function PresetSelector({
                   <input
                     id="sanitizer-bg"
                     type="color"
-                    value={options.backgroundColor ?? '#ffffff'}
+                    value={options.backgroundColor ?? DEFAULT_MATTE}
                     onChange={(e) =>
                       onChangeOptions({ ...options, backgroundColor: e.target.value })
                     }
-                    className="h-5 w-6 cursor-pointer border-0 bg-transparent p-0"
+                    className="h-8 w-10 cursor-pointer border-0 bg-transparent p-0"
                   />
                   <span className="tabular-mono text-xs font-semibold text-ink-primary">
-                    {options.backgroundColor ?? '#ffffff'}
+                    {options.backgroundColor ?? DEFAULT_MATTE}
                   </span>
                 </div>
               </div>

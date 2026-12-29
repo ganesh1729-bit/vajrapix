@@ -1,3 +1,5 @@
+import { imageEngine } from '../workers/workerClient';
+
 /**
  * Generates a realistic synthetic PNG entirely in memory (zero network calls)
  * containing:
@@ -175,7 +177,7 @@ export async function generateSampleLeakyPng(): Promise<{
   // Mock leaked table rows
   const rows: ReadonlyArray<readonly [string, string]> = [
     ['EMBEDDED CHUNKS', '5 PNG tEXt tags (Author, Software, Camera, GPS Note, Comment)'],
-    ['HIDDEN MARK', 'Tiled ±1 RGB watermark (#FEFEFE on #FFFFFF white paper)'],
+    ['HIDDEN MARK', 'Bit 0 pattern and hidden message. Try Watermark decode.'],
     ['TRY INSPECTOR', 'Inspect raw binary chunks & risk warnings'],
     ['TRY FORENSICS', 'Run Bit-Plane 0 or Levels [250–255] to expose UID-8842'],
   ];
@@ -210,7 +212,12 @@ export async function generateSampleLeakyPng(): Promise<{
     );
   });
 
-  const rawBytes = new Uint8Array(await blob.arrayBuffer());
+  const pixels = await imageEngine.decodeImageToPixels(await blob.arrayBuffer());
+  const marked = await imageEngine.encodeLsbWatermark(pixels, {
+    message: 'Vajrapix sample · UID-8842',
+    bitsPerChannel: 1,
+  });
+  const rawBytes = new Uint8Array(await imageEngine.encodePixelsToImage(marked.pixels, 'image/png'));
   const leakyBuffer = injectTextChunks(rawBytes, [
     ['Author', 'Aarav Mehta (Sample Profile)'],
     ['Software', 'Vajrapix Synthetic Generator v0.1'],

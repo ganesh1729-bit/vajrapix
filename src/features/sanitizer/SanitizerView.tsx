@@ -1,5 +1,5 @@
-import { Eraser, Sparkles } from 'lucide-react';
-import { useState } from 'react';
+import { Eraser, ShieldCheck } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { ActionButton } from '../../components/common/ActionButton';
 import { PanelCard } from '../../components/common/PanelCard';
 import { getPresetById } from '../../core/sanitizer/presets';
@@ -24,7 +24,7 @@ interface SanitizeOutput {
   result: SanitizeResult;
   proof: CleanProofData;
   durationMs: number;
-  downloadName: string;
+  safeName: string;
 }
 
 export function SanitizerView() {
@@ -43,31 +43,50 @@ export function SanitizerView() {
   const [running, setRunning] = useState(false);
   const [output, setOutput] = useState<SanitizeOutput | null>(null);
 
+  const revision = useWorkspaceStore((s) => s.revision);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  const isCurrent = () => {
+    const store = useWorkspaceStore.getState();
+    return mounted.current && store.originalBuffer === originalBuffer &&
+      store.revision === revision && store.activeTab === 'sanitizer';
+  };
+
+  const invalidate = () => {
+    setOutput(null);
+    setError(null);
+    useWorkspaceStore.getState().clearProcessedOutput();
+  };
+
   const handleSelectPreset = (id: PresetId) => {
+    if (selectedPresetId === id) return;
+    invalidate();
     setSelectedPresetId(id);
     setOptions({ ...getPresetById(id).options });
   };
 
   const handleChangeOptions = (next: SanitizeOptions) => {
+    invalidate();
     setSelectedPresetId('custom');
     setOptions(next);
   };
 
   const handleSanitize = async () => {
-    if (!originalBuffer) return;
+    if (!originalBuffer || running) return;
+    invalidate();
     setRunning(true);
-    setError(null);
     setLoading(true, 'Stripping metadata & verifying…');
     const start = performance.now();
 
     try {
       const response = await imageEngine.sanitizeImage(originalBuffer, options);
+      if (!isCurrent()) return;
       const durationMs = Number((performance.now() - start).toFixed(1));
       const ext = extensionForMime(response.result.mimeType);
-      const downloadName = scrubFilename
-        ? generateSafeFilename(ext)
-        : `${stripFileExtension(name) || 'image'}_clean.${ext}`;
-
       const blob = new Blob([response.result.buffer], {
         type: response.result.mimeType,
       });
@@ -85,30 +104,36 @@ export function SanitizerView() {
         result: response.result,
         proof: response.proof,
         durationMs,
-        downloadName,
+        safeName: generateSafeFilename(ext),
       });
 
       showToast(
         response.proof.isVerifiedClean
-          ? 'Verified clean — zero metadata remaining'
+          ? 'No residual privacy metadata detected'
           : 'Sanitized with residual warnings',
         response.proof.isVerifiedClean ? 'success' : 'info'
       );
     } catch (err) {
+      if (!isCurrent()) return;
       setError(
         err instanceof Error ? err.message : 'Failed to sanitize image locally.'
       );
     } finally {
-      setRunning(false);
-      setLoading(false);
+      if (isCurrent()) {
+        setRunning(false);
+        setLoading(false);
+      }
     }
   };
 
+  const downloadName = !output ? '' : scrubFilename ? output.safeName :
+    `${stripFileExtension(name) || 'image'}_clean.${extensionForMime(output.result.mimeType)}`;
+
   const handleDownload = () => {
-    if (!output) return;
+    if (!output?.proof.isVerifiedClean || !isCurrent()) return;
     const blob = new Blob([output.result.buffer], { type: output.result.mimeType });
-    downloadBlob(blob, output.downloadName);
-    showToast(`Downloaded ${output.downloadName}`, 'success');
+    downloadBlob(blob, downloadName);
+    showToast(`Downloaded ${downloadName}`, 'success');
   };
 
   return (
@@ -123,26 +148,28 @@ export function SanitizerView() {
               Verified Sanitizer
             </h2>
             <p className="text-xs text-ink-secondary">
-              Re-encodes raw pixels to erase 100% of binary headers
+              Remove embedded metadata. Visible details and hidden pixel messages may remain.
             </p>
           </div>
         </div>
 
-        <PresetSelector
-          selectedPresetId={selectedPresetId}
-          options={options}
-          scrubFilename={scrubFilename}
-          onSelectPreset={handleSelectPreset}
-          onChangeOptions={handleChangeOptions}
-          onToggleScrubFilename={setScrubFilename}
-        />
+        <fieldset disabled={running}>
+          <PresetSelector
+            selectedPresetId={selectedPresetId}
+            options={options}
+            scrubFilename={scrubFilename}
+            onSelectPreset={handleSelectPreset}
+            onChangeOptions={handleChangeOptions}
+            onToggleScrubFilename={setScrubFilename}
+          />
+        </fieldset>
 
         <ActionButton
           variant="primary"
           size="lg"
           className="w-full"
           isLoading={running}
-          icon={<Sparkles className="h-4 w-4" aria-hidden="true" />}
+          icon={<ShieldCheck className="h-4 w-4" aria-hidden="true" />}
           onClick={() => void handleSanitize()}
         >
           Sanitize &amp; Verify Clean
@@ -154,7 +181,7 @@ export function SanitizerView() {
           result={output.result}
           proof={output.proof}
           durationMs={output.durationMs}
-          downloadName={output.downloadName}
+          downloadName={downloadName}
           onDownload={handleDownload}
         />
       )}

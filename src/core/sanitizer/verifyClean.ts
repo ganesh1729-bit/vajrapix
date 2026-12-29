@@ -29,6 +29,44 @@ export async function verifyCleanedImage(
   ).length;
 
   const residualWarnings: string[] = [];
+  const chunks = afterMeta.binaryChunks;
+  const data = new Uint8Array(cleanedBuffer);
+  const validContainer = (() => {
+    switch (afterMeta.format) {
+      case 'png':
+        return chunks.some(c => c.type === 'IDAT') &&
+          chunks.some(c => c.type === 'IEND' && c.offset + 12 === data.length) &&
+          chunks.every(c => c.isValidCrc !== false);
+      case 'jpeg':
+        return chunks.some(c => c.type.startsWith('SOS')) &&
+          data.at(-2) === 0xff && data.at(-1) === 0xd9;
+      case 'webp': {
+        let next = 12;
+        let hasFrame = false;
+        for (const { offset, length, type } of chunks) {
+          if (offset !== next) return false;
+          next = offset + 8 + length + (length % 2);
+          if (next > data.length) return false;
+          if (type === 'VP8L') {
+            if (length < 5 || data[offset + 8] !== 0x2f) return false;
+            hasFrame = true;
+          }
+          if (type === 'VP8 ') {
+            if (length < 10 || data[offset + 11] !== 0x9d ||
+                data[offset + 12] !== 1 || data[offset + 13] !== 0x2a) return false;
+            hasFrame = true;
+          }
+        }
+        return hasFrame && next === data.length &&
+          new DataView(cleanedBuffer).getUint32(4, true) + 8 === data.length;
+      }
+      default:
+        return false;
+    }
+  })();
+  if (!validContainer) {
+    residualWarnings.push('The encoded file is incomplete, damaged or unsupported.');
+  }
   if (afterMeta.gps) {
     residualWarnings.push('GPS coordinates still detected in output.');
   }

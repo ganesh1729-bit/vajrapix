@@ -2,7 +2,7 @@ import type { RawPixelBuffer } from '../../types/image';
 
 /**
  * Extreme Levels stretching: maps [blackPoint..whitePoint] -> [0..255] with gamma.
- * Setting blackPoint=250, whitePoint=255 turns faint #FEFEFE text on #FFFFFF paper black.
+ * Setting blackPoint=250, whitePoint=255 maps 254 and 255 to 204 and 255.
  */
 export function applyLevelsStretch(
   src: RawPixelBuffer,
@@ -50,7 +50,7 @@ export function applyClahe(
   tileGridSize = 8
 ): RawPixelBuffer {
   const { data, width, height } = src;
-  const grid = Math.max(2, Math.min(16, Math.round(tileGridSize)));
+  const grid = Math.min(width, height, Math.max(2, Math.min(16, Math.round(tileGridSize))));
   const clip = Math.max(1.0, Math.min(100.0, clipLimit));
 
   // 1. Convert to grayscale luminance buffer
@@ -103,11 +103,10 @@ export function applyClahe(
       }
 
       const avgInc = Math.floor(excess / 256);
-      let remainder = excess - avgInc * 256;
-      for (let b = 0; b < 256; b++) {
-        hist[b] = hist[b]! + avgInc + (remainder > 0 ? 1 : 0);
-        if (remainder > 0) remainder--;
-      }
+      const remainder = excess - avgInc * 256;
+      for (let b = 0; b < 256; b++) hist[b]! += avgInc;
+      // Spread the remainder across the full range to avoid biasing shadows.
+      for (let j = 0; j < remainder; j++) hist[Math.floor((j + 0.5) * 256 / remainder)]!++;
 
       // Build normalized CDF LUT
       const cdf = new Uint8Array(256);

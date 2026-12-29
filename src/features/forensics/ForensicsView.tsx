@@ -1,12 +1,11 @@
 import { Download, RotateCcw, ScanEye } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActionButton } from '../../components/common/ActionButton';
 import { PanelCard } from '../../components/common/PanelCard';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import type { ForensicParams } from '../../types/forensics';
 import {
   downloadBlob,
-  rawPixelsToPngBlob,
   stripFileExtension,
 } from '../../utils/format';
 import { imageEngine } from '../../workers/workerClient';
@@ -34,96 +33,114 @@ export function ForensicsView() {
   const [lastDurationMs, setLastDurationMs] = useState<number | null>(null);
   const [snapshotBlob, setSnapshotBlob] = useState<Blob | null>(null);
 
-  const runSeqRef = useRef(0);
-  const timerRef = useRef<number | null>(null);
+  // Keep at most one worker operation and one replacement request.
+  const sequence = useRef(0);
+  const pending = useRef<(() => Promise<void>) | null>(null);
+  const busy = useRef(false);
+  const timer = useRef<number | undefined>(undefined);
+  const revision = useWorkspaceStore((s) => s.revision);
+  const source = useWorkspaceStore((s) => s.originalBuffer);
 
-  const executeFilter = useCallback(
-    async (targetParams: ForensicParams) => {
-      const seq = ++runSeqRef.current;
-      setRunning(true);
-      setError(null);
-      setLoading(true, `Running ${targetParams.mode.toUpperCase()}…`);
+  useEffect(() => () => {
+    sequence.current++;
+    window.clearTimeout(timer.current);
+    pending.current = null;
+  }, []);
 
-      try {
-        const pixels = await ensureRawPixels();
-        if (!pixels || seq !== runSeqRef.current) return;
-
-        const res = await imageEngine.runForensics(pixels, targetParams);
-        if (seq !== runSeqRef.current) return;
-
-        const blob = await rawPixelsToPngBlob(res.pixels);
-        if (seq !== runSeqRef.current) return;
-
-        setSnapshotBlob(blob);
-        setLastNote(res.note ?? res.mode.toUpperCase());
-        setLastDurationMs(res.durationMs);
-        setHasApplied(true);
-
-        setProcessedOutput(blob, {
-          label: `Forensics · ${res.note ?? res.mode.toUpperCase()}`,
-          width: res.pixels.width,
-          height: res.pixels.height,
-          durationMs: res.durationMs,
-          mimeType: 'image/png',
-          sizeBytes: blob.size,
-        });
-      } catch (err) {
-        if (seq !== runSeqRef.current) return;
-        setError(
-          err instanceof Error ? err.message : 'Forensic filter execution failed.'
-        );
-      } finally {
-        if (seq === runSeqRef.current) {
-          setRunning(false);
-          setLoading(false);
-        }
+  const drain = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      while (pending.current) {
+        const run = pending.current;
+        pending.current = null;
+        await run();
       }
-    },
-    [ensureRawPixels, setProcessedOutput, setLoading, setError]
-  );
-
-  // Debounce rapid slider drags by ~120ms so worker never queues stale frames
-  useEffect(() => {
-    if (!hasApplied) return;
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
+    } finally {
+      busy.current = false;
     }
-    timerRef.current = window.setTimeout(() => {
-      void executeFilter(params);
-    }, 120);
+  };
 
-    return () => {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-      }
+  const invalidate = () => {
+    sequence.current++;
+    window.clearTimeout(timer.current);
+    pending.current = null;
+    setLastNote('');
+    setLastDurationMs(null);
+    setSnapshotBlob(null);
+    setError(null);
+  };
+
+  const schedule = (next: ForensicParams, delay = 0) => {
+    invalidate();
+    setParams(next);
+    setHasApplied(true);
+    setRunning(true);
+    const ticket = sequence.current;
+    const current = () => {
+      const state = useWorkspaceStore.getState();
+      return ticket === sequence.current && state.activeTab === 'forensics' &&
+        state.originalBuffer === source && state.revision === revision;
     };
-  }, [params, hasApplied, executeFilter]);
+    const status = `Running ${next.mode.toUpperCase()}…`;
+    setLoading(true, status);
+    timer.current = window.setTimeout(() => {
+      pending.current = async () => {
+        if (!current()) return;
+        try {
+          const pixels = await ensureRawPixels();
+          if (!pixels || !current()) return;
+          setLoading(true, status);
+          const res = await imageEngine.runForensics(pixels, next);
+          if (!current()) return;
+          const bytes = await imageEngine.encodePixelsToImage(res.pixels, 'image/png');
+          if (!current()) return;
+
+          const blob = new Blob([bytes], { type: 'image/png' });
+          setProcessedOutput(blob, {
+            label: res.mode.toUpperCase(),
+            comparable: res.mode !== 'fft',
+            width: res.pixels.width,
+            height: res.pixels.height,
+            durationMs: res.durationMs,
+            mimeType: blob.type,
+            sizeBytes: blob.size,
+          });
+          setSnapshotBlob(blob);
+          setLastNote(res.note ?? res.mode.toUpperCase());
+          setLastDurationMs(res.durationMs);
+        } catch (err) {
+          if (!current()) return;
+          clearProcessedOutput();
+          setError(err instanceof Error ? err.message : 'Forensic filter execution failed.');
+        } finally {
+          if (current()) {
+            if (!useWorkspaceStore.getState().rawPixels) clearProcessedOutput();
+            setRunning(false);
+            setLoading(false);
+          }
+        }
+      };
+      void drain();
+    }, delay);
+  };
 
   const handleSelectPreset = (preset: ForensicPreset) => {
     setActivePresetId(preset.id);
-    setParams(preset.params);
-    setHasApplied(true);
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    void executeFilter(preset.params);
+    schedule(preset.params);
   };
 
   const handleManualChange = (next: ForensicParams) => {
     setActivePresetId(null);
-    setParams(next);
-    if (!hasApplied) {
-      setHasApplied(true);
-      void executeFilter(next);
-    }
+    schedule(next, 120);
   };
 
   const handleReset = () => {
-    runSeqRef.current += 1;
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    invalidate();
     setHasApplied(false);
     setActivePresetId(null);
-    setLastNote('');
-    setLastDurationMs(null);
-    setSnapshotBlob(null);
+    setRunning(false);
+    setLoading(false);
     clearProcessedOutput();
   };
 
@@ -147,7 +164,7 @@ export function ForensicsView() {
                 Forensics Lab
               </h2>
               <p className="text-xs text-ink-secondary">
-                Reveal invisible screen overlays &amp; frequency watermarks
+                Explore pixel values, frequency patterns and compression artifacts.
               </p>
             </div>
           </div>
@@ -169,14 +186,14 @@ export function ForensicsView() {
           className="w-full"
           isLoading={running}
           icon={<ScanEye className="h-4 w-4" aria-hidden="true" />}
-          onClick={() => void executeFilter(params)}
+          onClick={() => schedule(params)}
         >
           {hasApplied ? 'Re-Run Filter' : 'Run Forensic Filter'}
         </ActionButton>
 
         {lastNote && (
-          <p className="tabular-mono text-[11px] text-ink-secondary text-center">
-            Active: {lastNote}
+          <p className="terminal" role="status">
+            <span className="text-signal">[FILTER]</span> {lastNote}
           </p>
         )}
 
@@ -199,7 +216,7 @@ export function ForensicsView() {
             icon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
             onClick={handleExportSnapshot}
           >
-            Export PNG
+            Export PNG snapshot
           </ActionButton>
         </div>
       </PanelCard>

@@ -73,3 +73,40 @@ export interface PrivacyRiskReport {
   summary: string;
   findings: RiskFinding[];
 }
+
+export interface PixelStats {
+  width: number;
+  height: number;
+  megapixels: number;
+  aspectRatio: string;
+  hasAlpha: boolean;
+  histogram: { r: number[]; g: number[]; b: number[] };
+}
+
+export interface BinaryEvidence {
+  jpeg?: {
+    tables: { id: number; values: number[] }[];
+    quality?: number;
+    frame?: string;
+    subsampling?: string;
+    bitDepth?: number;
+    bpp?: number;
+    compressionRatio?: number;
+  };
+  encoder?: string;
+  trailing?: { offset: number; bytes: number; hex: string; ascii: string; kind: string };
+  timezone?: string;
+  captureMode?: string;
+  filenameLeaks: string[];
+  aiMarkers: string[];
+  anatomy: { label: string; bytes: number }[];
+}
+
+export interface InspectResult {
+  metadata: ParsedMetadata;
+  risk: PrivacyRiskReport;
+  evidence: BinaryEvidence;
+  sha256: string;
+  stats?: PixelStats;
+  filename: string;
+}

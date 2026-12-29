@@ -1,236 +1,174 @@
-import { Download, Eye } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActionButton } from '../../components/common/ActionButton';
 import { TactileInput, TactileSelect } from '../../components/common/TactileInput';
 import { TactileSlider } from '../../components/common/TactileSlider';
+import { TactileToggle } from '../../components/common/TactileToggle';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
-import type { ExportFormat } from '../../types/image';
+import type { ExportFormat, RawPixelBuffer } from '../../types/image';
 import type { VisibleWatermarkOpts, VisibleWatermarkPosition } from '../../types/watermark';
-import {
-  downloadBlob,
-  extensionForMime,
-  rawPixelsToPngBlob,
-  stripFileExtension,
-} from '../../utils/format';
-import { imageEngine } from '../../workers/workerClient';
+import { downloadBlob, extensionForMime, stripFileExtension } from '../../utils/format';
+import { useVisiblePreview } from './useVisiblePreview';
 
-const POSITION_OPTIONS: ReadonlyArray<{ id: VisibleWatermarkPosition; label: string }> = [
-  { id: 'tiled', label: 'Tiled' },
-  { id: 'center', label: 'Center' },
-  { id: 'top-left', label: 'Top-Left' },
-  { id: 'top-right', label: 'Top-Right' },
-  { id: 'bottom-left', label: 'Bottom-Left' },
-  { id: 'bottom-right', label: 'Bottom-Right' },
+const anchors: VisibleWatermarkPosition[] = [
+  'top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right',
+];
+const formats = [
+  { value: 'image/png', label: 'PNG' },
+  { value: 'image/jpeg', label: 'JPEG' },
+  { value: 'image/webp', label: 'WebP' },
+];
+const fonts = [
+  { value: 'sans-serif', label: 'Sans serif' },
+  { value: 'serif', label: 'Serif' },
+  { value: 'monospace', label: 'Monospace' },
+  { value: 'cursive', label: 'Cursive' },
 ];
 
-const EXPORT_OPTIONS = [
-  { value: 'image/png', label: 'PNG (Lossless)' },
-  { value: 'image/jpeg', label: 'JPEG (Q92)' },
-  { value: 'image/webp', label: 'WebP (Q90)' },
-] as const;
+// Load SVG as a browser image, never as executable markup. Downsample the
+// decoration before sending it to the worker to limit repeated copy costs.
+async function readLogo(file: File): Promise<RawPixelBuffer> {
+  if (!['image/png', 'image/webp', 'image/svg+xml'].includes(file.type)) {
+    throw new Error('Choose a PNG, WebP or SVG logo.');
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const scale = Math.min(file.type === 'image/svg+xml' ? Infinity : 1,
+      2048 / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Cannot open logo in this browser.');
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    return { data, width, height };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 export function VisibleTab() {
-  const name = useWorkspaceStore((s) => s.name);
-  const ensureRawPixels = useWorkspaceStore((s) => s.ensureRawPixels);
-  const setProcessedOutput = useWorkspaceStore((s) => s.setProcessedOutput);
-  const setLoading = useWorkspaceStore((s) => s.setLoading);
-  const setError = useWorkspaceStore((s) => s.setError);
-  const showToast = useWorkspaceStore((s) => s.showToast);
+  const name = useWorkspaceStore(s => s.name);
+  const [logoMode, setLogoMode] = useState(false);
+  const [loadingLogo, setLoadingLogo] = useState(false);
+  const request = useRef(0);
+  useEffect(() => () => { request.current++; }, []);
+  const [format, setFormat] = useState<ExportFormat>('image/png');
+  const [opts, setOpts] = useState<VisibleWatermarkOpts>(() => ({
+    text: 'CONFIDENTIAL', opacity: 0.4, fontSize: 32, fontWeight: 700,
+    color: getComputedStyle(document.documentElement).getPropertyValue('--ink-primary').trim(),
+    angleDeg: -25, position: 'tiled', tileGapX: 64, tileGapY: 64, margin: 16,
+    scale: 0.2, stagger: true, outline: true,
+  }));
+  const update = (patch: Partial<VisibleWatermarkOpts>) => setOpts(old => ({ ...old, ...patch }));
+  const valid = logoMode ? !!opts.logo : !!opts.text.trim();
+  const blob = useVisiblePreview(valid ? opts : null, format);
+  const tiled = opts.position === 'tiled';
 
-  const [opts, setOpts] = useState<VisibleWatermarkOpts>({
-    text: 'CONFIDENTIAL · DO NOT SHARE',
-    opacity: 0.25,
-    fontSize: 32,
-    color: '#111113',
-    angleDeg: -25,
-    position: 'tiled',
-  });
-  const [exportFormat, setExportFormat] = useState<ExportFormat>('image/png');
-  const [running, setRunning] = useState(false);
-  const [downloading, setDownloading] = useState(false);
-  const [lastPixels, setLastPixels] = useState<{
-    data: Uint8ClampedArray;
-    width: number;
-    height: number;
-  } | null>(null);
-
-  const handleApplyPreview = async () => {
-    setRunning(true);
-    setError(null);
-    setLoading(true, 'Rendering visible watermark…');
-    const start = performance.now();
-
+  const selectLogo = async (file: File) => {
+    const id = ++request.current;
+    setLoadingLogo(true);
+    update({ logo: undefined });
     try {
-      const pixels = await ensureRawPixels();
-      if (!pixels) return;
-      const marked = await imageEngine.applyVisibleWatermark(pixels, opts);
-      const durationMs = Number((performance.now() - start).toFixed(1));
-      const blob = await rawPixelsToPngBlob(marked);
-
-      setLastPixels(marked);
-      setProcessedOutput(blob, {
-        label: 'Visible Watermark',
-        width: marked.width,
-        height: marked.height,
-        durationMs,
-        mimeType: 'image/png',
-        sizeBytes: blob.size,
-      });
-      showToast('Watermark preview updated', 'success');
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Failed to apply visible watermark.'
-      );
+      const logo = await readLogo(file);
+      if (id === request.current) update({ logo });
+    } catch (error) {
+      if (id === request.current) useWorkspaceStore.getState().setError(
+        error instanceof Error ? error.message : 'Cannot read this logo.');
     } finally {
-      setRunning(false);
-      setLoading(false);
-    }
-  };
-
-  const handleDownload = async () => {
-    setDownloading(true);
-    setError(null);
-    try {
-      let target = lastPixels;
-      if (!target) {
-        const pixels = await ensureRawPixels();
-        if (!pixels) return;
-        target = await imageEngine.applyVisibleWatermark(pixels, opts);
-        setLastPixels(target);
-      }
-
-      const quality = exportFormat === 'image/jpeg' ? 0.92 : exportFormat === 'image/webp' ? 0.9 : undefined;
-      const buf = await imageEngine.encodePixelsToImage(target, exportFormat, quality);
-      const blob = new Blob([buf], { type: exportFormat });
-      const ext = extensionForMime(exportFormat);
-      const base = stripFileExtension(name) || 'image';
-      downloadBlob(blob, `${base}_watermarked.${ext}`);
-      showToast(`Downloaded ${base}_watermarked.${ext}`, 'success');
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Failed to export watermarked image.'
-      );
-    } finally {
-      setDownloading(false);
+      if (id === request.current) setLoadingLogo(false);
     }
   };
 
   return (
     <div className="flex flex-col gap-4">
-      <TactileInput
-        id="wm-text"
-        label="Watermark Text"
-        value={opts.text}
-        onChange={(e) => setOpts({ ...opts, text: e.target.value })}
-        placeholder="e.g., DRAFT · Internal Use Only"
-      />
-
-      <div className="space-y-1.5">
-        <span className="text-xs font-semibold text-ink-secondary">Layout / Position</span>
-        <div className="grid grid-cols-3 gap-1.5">
-          {POSITION_OPTIONS.map((pos) => {
-            const active = opts.position === pos.id;
-            return (
-              <button
-                key={pos.id}
-                type="button"
-                onClick={() => setOpts({ ...opts, position: pos.id })}
-                className={`rounded-control border py-1.5 text-xs font-semibold cursor-pointer ${
-                  active
-                    ? 'bg-accent text-accent-ink border-border-ink tactile-press-sm'
-                    : 'bg-surface-2 text-ink-primary border-border-subtle hover:bg-surface-1'
-                }`}
-              >
-                {pos.label}
-              </button>
-            );
-          })}
-        </div>
+      <div className="grid grid-cols-2 gap-2">
+        <ActionButton variant={!logoMode ? 'primary' : 'secondary'} aria-pressed={!logoMode}
+          onClick={() => {
+            request.current++;
+            setLoadingLogo(false);
+            setLogoMode(false);
+            update({ logo: undefined });
+          }}>Text</ActionButton>
+        <ActionButton variant={logoMode ? 'primary' : 'secondary'} aria-pressed={logoMode}
+          onClick={() => setLogoMode(true)}>Image / logo</ActionButton>
       </div>
-
-      <TactileSlider
-        id="wm-opacity"
-        label="Opacity"
-        min={5}
-        max={100}
-        step={1}
-        value={Math.round(opts.opacity * 100)}
-        valueLabel={`${Math.round(opts.opacity * 100)}%`}
-        onChange={(v) => setOpts({ ...opts, opacity: v / 100 })}
-      />
-
-      <TactileSlider
-        id="wm-size"
-        label="Font Size"
-        min={12}
-        max={160}
-        step={2}
-        value={opts.fontSize}
-        valueLabel={`${opts.fontSize}px`}
-        onChange={(fontSize) => setOpts({ ...opts, fontSize })}
-      />
-
-      <TactileSlider
-        id="wm-angle"
-        label="Rotation Angle"
-        min={-90}
-        max={90}
-        step={5}
-        value={opts.angleDeg}
-        valueLabel={`${opts.angleDeg}°`}
-        onChange={(angleDeg) => setOpts({ ...opts, angleDeg })}
-      />
-
-      <div className="flex items-center justify-between gap-3">
-        <label htmlFor="wm-color" className="text-xs font-semibold text-ink-secondary">
-          Text Color
-        </label>
-        <div className="inline-flex items-center gap-2 rounded-control border border-border-ink bg-surface-1 px-2.5 py-1 shadow-tactile-sm">
-          <input
-            id="wm-color"
-            type="color"
-            value={opts.color}
-            onChange={(e) => setOpts({ ...opts, color: e.target.value })}
-            className="h-5 w-6 cursor-pointer border-0 bg-transparent p-0"
-          />
-          <span className="tabular-mono text-xs font-semibold text-ink-primary">
-            {opts.color}
-          </span>
-        </div>
+      {logoMode ? (
+        <>
+          <label className="grid gap-2 text-sm">
+            {loadingLogo ? 'Reading logo…' : 'Local logo · PNG, SVG or WebP'}
+            <input type="file" accept="image/png,image/svg+xml,image/webp"
+              className="min-w-0 w-full rounded-control border p-2 file:mr-2 file:font-bold"
+              onChange={e => {
+                const file = e.target.files?.[0];
+                if (file) void selectLogo(file);
+              }} />
+          </label>
+          <TactileSlider id="wm-scale" label="Logo width (%)" min={1} max={100}
+            value={Math.round(opts.scale! * 100)} onChange={v => update({ scale: v / 100 })} />
+        </>
+      ) : (
+        <>
+          <TactileInput id="wm-text" label="Watermark text" value={opts.text} maxLength={512}
+            onChange={e => update({ text: e.target.value })} />
+          <div className="grid grid-cols-2 gap-4">
+            <TactileSelect id="wm-font" label="Local font" options={fonts} value={opts.fontFamily ?? 'sans-serif'}
+              onChange={e => update({ fontFamily: e.target.value })} />
+            <TactileSelect id="wm-weight" label="Weight" value={opts.fontWeight}
+              options={[{ value: '400', label: 'Regular' }, { value: '700', label: 'Bold' }]}
+              onChange={e => update({ fontWeight: Number(e.target.value) })} />
+          </div>
+          <TactileSlider id="wm-size" label="Font size (px)" min={8} max={400}
+            value={opts.fontSize} onChange={fontSize => update({ fontSize })} />
+          <div className="flex gap-4 items-center">
+            <label className="inline-flex shrink-0 gap-2 items-center text-sm">
+              Fill <input type="color" className="h-10 w-12 cursor-pointer" value={opts.color}
+                onChange={e => update({ color: e.target.value })} />
+            </label>
+            <TactileToggle label="Contrasting outline" checked={!!opts.outline} onChange={outline => update({ outline })} />
+          </div>
+        </>
+      )}
+      <TactileSlider id="wm-opacity" label="Opacity (%)" min={5} max={100}
+        value={Math.round(opts.opacity * 100)} onChange={v => update({ opacity: v / 100 })} />
+      <TactileSlider id="wm-angle" label="Rotation (°)" min={-180} max={180}
+        value={opts.angleDeg} onChange={angleDeg => update({ angleDeg })} />
+      <div className="grid grid-cols-2 gap-2 border-t border-border-subtle pt-4">
+        <ActionButton variant={tiled ? 'primary' : 'secondary'} aria-pressed={tiled}
+          onClick={() => update({ position: 'tiled' })}>Tiled grid</ActionButton>
+        <ActionButton variant={!tiled ? 'primary' : 'secondary'} aria-pressed={!tiled}
+          onClick={() => update({ position: 'center' })}>Single anchor</ActionButton>
       </div>
-
-      <TactileSelect
-        id="wm-export"
-        label="Download Format"
-        value={exportFormat}
-        options={EXPORT_OPTIONS}
-        onChange={(e) => setExportFormat(e.target.value as ExportFormat)}
-      />
-
-      <div className="flex flex-col gap-2 pt-1">
-        <ActionButton
-          variant="primary"
-          size="lg"
-          className="w-full"
-          isLoading={running}
-          disabled={!opts.text.trim()}
-          icon={<Eye className="h-4 w-4" aria-hidden="true" />}
-          onClick={() => void handleApplyPreview()}
-        >
-          Apply Preview
-        </ActionButton>
-
-        <ActionButton
-          variant="secondary"
-          size="md"
-          className="w-full"
-          isLoading={downloading}
-          disabled={!opts.text.trim()}
-          icon={<Download className="h-4 w-4" aria-hidden="true" />}
-          onClick={() => void handleDownload()}
-        >
-          Download Watermarked Image
-        </ActionButton>
+      {tiled ? (
+        <>
+          <TactileSlider id="wm-gap-x" label="Horizontal gap (px)" min={0} max={800}
+            value={opts.tileGapX!} onChange={tileGapX => update({ tileGapX })} />
+          <TactileSlider id="wm-gap-y" label="Vertical gap (px)" min={0} max={800}
+            value={opts.tileGapY!} onChange={tileGapY => update({ tileGapY })} />
+          <TactileToggle label="Stagger alternate rows" checked={!!opts.stagger} onChange={stagger => update({ stagger })} />
+        </>
+      ) : (
+        <>
+          <div className="grid grid-cols-3 gap-2" role="group" aria-label="Anchor position">
+            {anchors.map(position => (
+              <ActionButton size="sm" key={position} className="capitalize" aria-pressed={opts.position === position}
+                variant={position === opts.position ? 'primary' : 'secondary'}
+                onClick={() => update({ position })}>{position.replace('-', ' ')}</ActionButton>
+            ))}
+          </div>
+          <TactileSlider id="wm-margin" label="Margin (px)" min={0} max={400}
+            value={opts.margin!} onChange={margin => update({ margin })} />
+          <p className="text-xs text-ink-secondary">Oversized marks scale down to fit inside the margins.</p>
+        </>
+      )}
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] items-end gap-4">
+        <TactileSelect id="wm-format" label="Format" options={formats} value={format}
+          onChange={e => setFormat(e.target.value as ExportFormat)} />
+        <ActionButton variant="primary" disabled={!blob} onClick={() => blob && downloadBlob(blob,
+          `${stripFileExtension(name)}_marked.${extensionForMime(format)}`)}>Download watermark</ActionButton>
       </div>
     </div>
   );

@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { useWorkspaceStore, type WorkspaceTab } from '../../store/useWorkspaceStore';
-import { ActionButton } from '../common/ActionButton';
+
 import { Dropzone } from '../common/Dropzone';
 
 const NAV_TABS: ReadonlyArray<{
@@ -35,7 +35,7 @@ export function Navbar() {
   const [privacyOpen, setPrivacyOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-30 border-b border-border-ink bg-surface-0">
+    <header className="xl:sticky xl:top-0 z-30 border-b border-border-ink bg-surface-0">
       <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
         {/* Brand Wordmark (user's exact SVG in public/logo.svg) */}
         <button
@@ -47,14 +47,14 @@ export function Navbar() {
           <img
             src="/logo.svg"
             alt="Vajrapix"
-            className="h-7 w-auto select-none"
+            className="brand h-8 w-auto select-none"
           />
         </button>
 
         {/* 4 Feature Pill Tabs */}
         <nav
           aria-label="Vajrapix tools"
-          className="order-3 flex w-full items-center justify-center gap-1.5 overflow-x-auto pb-0.5 lg:order-2 lg:w-auto lg:pb-0"
+          className="order-3 flex w-full items-center justify-between gap-1 sm:justify-center pb-0.5 xl:order-2 xl:w-auto xl:pb-0"
         >
           {NAV_TABS.map(({ id, label, Icon }) => {
             const active = activeTab === id;
@@ -64,7 +64,7 @@ export function Navbar() {
                 type="button"
                 aria-current={active ? 'page' : undefined}
                 onClick={() => setActiveTab(id)}
-                className={`inline-flex items-center gap-1.5 rounded-control border px-3.5 py-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap cursor-pointer ${
+                className={`inline-flex flex-col sm:flex-row items-center gap-1 rounded-control border px-1 sm:px-3 py-2 text-[11px] sm:text-sm font-semibold whitespace-nowrap cursor-pointer ${
                   active
                     ? 'bg-accent text-accent-ink border-border-ink tactile-press-sm'
                     : 'bg-surface-1 text-ink-secondary border-transparent hover:bg-surface-2 hover:text-ink-primary'
@@ -78,13 +78,10 @@ export function Navbar() {
         </nav>
 
         {/* Right Utility Cluster */}
-        <div className="order-2 flex items-center gap-2 lg:order-3">
+        <div className="order-2 flex items-center gap-2 xl:order-3">
           {previewUrl && (
             <div className="hidden xl:flex items-center gap-1.5">
-              <Dropzone className="inline-flex">
-                <ActionButton variant="secondary" size="sm" tabIndex={-1}>
-                  Replace
-                </ActionButton>
+              <Dropzone className="inline-flex bg-surface-1">Replace
               </Dropzone>
               <button
                 type="button"
@@ -106,7 +103,7 @@ export function Navbar() {
               aria-expanded={privacyOpen}
               className="inline-flex items-center gap-1.5 rounded-control border border-border-ink bg-surface-1 px-3 py-1.5 tabular-mono text-[11px] font-semibold text-ink-primary tactile-press-sm cursor-pointer"
             >
-              <span className="h-2 w-2 rounded-control bg-accent" aria-hidden="true" />
+              <span className="h-2 w-2 rounded-control bg-accent rounded-full" aria-hidden="true" />
               <span className="hidden sm:inline">0 B Uploaded · Local</span>
               <span className="sm:hidden">Local</span>
             </button>
@@ -129,9 +126,7 @@ export function Navbar() {
                     <span>Zero-Upload Architecture</span>
                   </div>
                   <p className="mt-1.5 text-xs text-ink-secondary leading-relaxed">
-                    Every byte of your image stays in local RAM inside a sandboxed Web
-                    Worker. A strict Content-Security-Policy blocks external uploads,
-                    analytics, and remote fonts.
+                    Images and reports stay in this browser. Processing runs locally with bundled code and fonts.
                   </p>
                   <div className="mt-3 flex items-center justify-between border-t border-border-subtle pt-2.5 tabular-mono text-[11px] text-ink-secondary">
                     <span>Network Uploads</span>

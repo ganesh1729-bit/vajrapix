@@ -21,7 +21,7 @@ export function stripFileExtension(filename: string): string {
 }
 
 export function isSupportedImageFile(file: File): boolean {
-  if (file.type.startsWith('image/')) return true;
+  if (file.type) return /^image\/(png|jpeg|webp|gif|bmp)$/i.test(file.type);
   return /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name);
 }
 

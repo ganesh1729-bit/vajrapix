@@ -77,6 +77,10 @@ function ActiveToolPanel() {
 }
 
 export function App() {
+  const preview = useWorkspaceStore((s) => s.previewUrl);
+  const revision = useWorkspaceStore((s) => s.revision);
+  const ready = useWorkspaceStore((s) => Boolean(s.inspectResult && s.dimensions));
+  useEffect(() => () => useWorkspaceStore.getState().clearImage(), []);
   const setActiveTab = useWorkspaceStore((s) => s.setActiveTab);
   const setError = useWorkspaceStore((s) => s.setError);
 
@@ -115,7 +119,7 @@ export function App() {
       <div className="flex min-h-screen flex-col bg-surface-0 text-ink-primary">
         <Navbar />
         <WorkspaceShell>
-          <ActiveToolPanel />
+          {ready && <ActiveToolPanel key={String(preview) + revision} />}
         </WorkspaceShell>
         <GlobalDropOverlay />
         <ToastBanner />

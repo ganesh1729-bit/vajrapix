@@ -6,7 +6,7 @@ import type {
   SanitizeOptions,
   SanitizeResult,
 } from '../types/image';
-import type { ParsedMetadata, PrivacyRiskReport } from '../types/metadata';
+import type { InspectResult } from '../types/metadata';
 import type { ForensicParams, ForensicResult } from '../types/forensics';
 import type {
   LsbCapacityInfo,
@@ -35,9 +35,15 @@ import {
   encodeLsbWatermark,
 } from '../core/watermark/lsbCodec';
 
-export interface InspectResponse {
-  metadata: ParsedMetadata;
-  risk: PrivacyRiskReport;
+import { buildEvidence } from '../core/metadata/evidence';
+import { applyEla } from '../core/forensics/ela';
+import { encodeExactPng, decodeExactPng } from '../core/watermark/exactPng';
+import { pixelStats } from './pixelStats';
+
+export type InspectResponse = InspectResult;
+
+async function decode(buffer: ArrayBuffer) {
+  return decodeExactPng(buffer) ?? decodeImageToRawPixels(buffer);
 }
 
 export interface SanitizeResponse {
@@ -46,21 +52,26 @@ export interface SanitizeResponse {
 }
 
 const workerApi = {
-  async inspectImage(buffer: ArrayBuffer): Promise<InspectResponse> {
-    const metadata = await parseImageMetadata(buffer);
+  async inspectImage(buffer: ArrayBuffer, filename = ''): Promise<InspectResponse> {
+    const [metadata, digest] = await Promise.all([
+      parseImageMetadata(buffer),
+      crypto.subtle.digest('SHA-256', buffer),
+    ]);
+    const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+    const evidence = buildEvidence(buffer, filename, metadata);
     const risk = scorePrivacyRisk(metadata);
-
-    const transferables: Transferable[] = [];
+    const report: InspectResult = { metadata, risk, evidence, sha256, filename };
+    try {
+      report.stats = pixelStats(await decode(buffer));
+    } catch {
+      // Header inspection still works for files without decodable pixels.
+    }
     if (metadata.thumbnail) {
-      // Ensure dedicated buffer before transfer
       const copy = metadata.thumbnail.bytes.slice();
       metadata.thumbnail.bytes = copy;
-      transferables.push(copy.buffer);
+      return Comlink.transfer(report, [copy.buffer]);
     }
-
-    return transferables.length > 0
-      ? Comlink.transfer({ metadata, risk }, transferables)
-      : { metadata, risk };
+    return report;
   },
 
   async sanitizeImage(
@@ -75,7 +86,7 @@ const workerApi = {
   },
 
   async decodeImageToPixels(buffer: ArrayBuffer): Promise<RawPixelBuffer> {
-    const pixels = await decodeImageToRawPixels(buffer);
+    const pixels = await decode(buffer);
     return Comlink.transfer(pixels, [pixels.data.buffer]);
   },
 
@@ -84,16 +95,22 @@ const workerApi = {
     format: ExportFormat,
     quality = 0.92
   ): Promise<ArrayBuffer> {
-    const out = await encodeRawPixelsToBuffer(pixels, format, quality);
+    const out = format === 'image/png'
+      ? encodeExactPng(pixels)
+      : await encodeRawPixelsToBuffer(pixels, format, quality);
     return Comlink.transfer(out, [out]);
   },
 
-  runForensics(pixels: RawPixelBuffer, params: ForensicParams): ForensicResult {
+  async runForensics(pixels: RawPixelBuffer, params: ForensicParams): Promise<ForensicResult> {
     const start = performance.now();
     let outPixels: RawPixelBuffer;
     let note: string | undefined;
 
     switch (params.mode) {
+      case 'ela':
+        outPixels = await applyEla(pixels, params.quality, params.gain);
+        note = 'ELA · JPEG quality ' + Math.round(params.quality * 100) + '% · gain ' + params.gain + '×';
+        break;
       case 'bitplane':
         outPixels = extractBitPlane(pixels, params.bit, params.channel);
         note = `Bit plane ${params.bit} (${params.channel.toUpperCase()})`;

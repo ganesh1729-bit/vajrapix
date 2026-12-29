@@ -1,3 +1,4 @@
+import { ContrastControls } from './ContrastControls';
 import { Info } from 'lucide-react';
 import { TactileSlider } from '../../components/common/TactileSlider';
 import { TactileToggle } from '../../components/common/TactileToggle';
@@ -9,6 +10,7 @@ const MODE_TABS: ReadonlyArray<{ id: ForensicMode; label: string }> = [
   { id: 'clahe', label: 'CLAHE' },
   { id: 'channel', label: 'Channels' },
   { id: 'fft', label: '2D FFT' },
+  { id: 'ela', label: 'ELA' },
 ];
 
 const BIT_PLANES = [0, 1, 2, 3, 4, 5, 6, 7] as const;
@@ -45,6 +47,8 @@ export function defaultParamsForMode(mode: ForensicMode): ForensicParams {
       return { mode: 'clahe', clipLimit: 25, tileGridSize: 8 };
     case 'channel':
       return { mode: 'channel', channel: 'chroma-diff', invert: false };
+    case 'ela':
+      return { mode: 'ela', quality: 0.9, gain: 16 };
     case 'fft':
       return { mode: 'fft', channel: 'luminance', boost: 1.4, maxSize: 512 };
   }
@@ -59,7 +63,7 @@ export function FilterControls({ params, onChange }: FilterControlsProps) {
   return (
     <div className="flex flex-col gap-4">
       {/* Mode Segmented Pills */}
-      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Forensic filter modes">
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Forensic filter modes">
         {MODE_TABS.map(({ id, label }) => {
           const active = params.mode === id;
           return (
@@ -69,7 +73,7 @@ export function FilterControls({ params, onChange }: FilterControlsProps) {
               role="tab"
               aria-selected={active}
               onClick={() => onChange(defaultParamsForMode(id))}
-              className={`rounded-control border px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+              className={`rounded-control border px-3 min-h-10 py-2 text-xs font-semibold cursor-pointer ${
                 active
                   ? 'bg-accent text-accent-ink border-border-ink tactile-press-sm'
                   : 'bg-surface-2 text-ink-secondary border-border-subtle hover:text-ink-primary'
@@ -87,13 +91,13 @@ export function FilterControls({ params, onChange }: FilterControlsProps) {
           <>
             <div className="space-y-1.5">
               <span className="text-xs font-semibold text-ink-secondary">Channel</span>
-              <div className="grid grid-cols-4 gap-1.5">
+              <div className="grid grid-cols-4 gap-2">
                 {BITPLANE_CHANNELS.map((ch) => (
                   <button
-                    key={ch.id}
+                    key={ch.id} aria-pressed={params.channel === ch.id}
                     type="button"
                     onClick={() => onChange({ ...params, channel: ch.id })}
-                    className={`rounded-control border py-1.5 text-xs font-semibold cursor-pointer ${
+                    className={`rounded-control border min-h-10 py-2 text-xs font-semibold cursor-pointer ${
                       params.channel === ch.id
                         ? 'bg-accent text-accent-ink border-border-ink tactile-press-sm'
                         : 'bg-surface-2 text-ink-primary border-border-subtle hover:bg-surface-1'
@@ -117,10 +121,10 @@ export function FilterControls({ params, onChange }: FilterControlsProps) {
               <div className="grid grid-cols-8 gap-1">
                 {BIT_PLANES.map((bit) => (
                   <button
-                    key={bit}
+                    key={bit} aria-pressed={params.bit === bit}
                     type="button"
                     onClick={() => onChange({ ...params, bit })}
-                    className={`rounded-checkbox border py-1.5 tabular-mono text-xs font-semibold cursor-pointer ${
+                    className={`rounded-checkbox border min-h-10 py-2 tabular-mono text-xs font-semibold cursor-pointer ${
                       params.bit === bit
                         ? 'bg-accent text-accent-ink border-border-ink tactile-press-sm'
                         : 'bg-surface-2 text-ink-primary border-border-subtle hover:bg-surface-1'
@@ -134,103 +138,18 @@ export function FilterControls({ params, onChange }: FilterControlsProps) {
           </>
         )}
 
-        {params.mode === 'levels' && (
-          <>
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() =>
-                  onChange({ mode: 'levels', blackPoint: 250, whitePoint: 255, gamma: 1.0 })
-                }
-                className="rounded-control border border-border-ink bg-surface-2 px-2.5 py-1 text-[11px] font-semibold text-ink-primary tactile-press-sm cursor-pointer"
-              >
-                250–255 White Reveal
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  onChange({ mode: 'levels', blackPoint: 0, whitePoint: 15, gamma: 1.0 })
-                }
-                className="rounded-control border border-border-ink bg-surface-2 px-2.5 py-1 text-[11px] font-semibold text-ink-primary tactile-press-sm cursor-pointer"
-              >
-                0–15 Shadow Reveal
-              </button>
-            </div>
-
-            <TactileSlider
-              id="levels-bp"
-              label="Black Point"
-              min={0}
-              max={254}
-              value={params.blackPoint}
-              onChange={(blackPoint) =>
-                onChange({
-                  ...params,
-                  blackPoint,
-                  whitePoint: Math.max(blackPoint + 1, params.whitePoint),
-                })
-              }
-            />
-            <TactileSlider
-              id="levels-wp"
-              label="White Point"
-              min={1}
-              max={255}
-              value={params.whitePoint}
-              onChange={(whitePoint) =>
-                onChange({
-                  ...params,
-                  whitePoint,
-                  blackPoint: Math.min(params.blackPoint, whitePoint - 1),
-                })
-              }
-            />
-            <TactileSlider
-              id="levels-gamma"
-              label="Gamma"
-              min={0.2}
-              max={4.0}
-              step={0.1}
-              value={params.gamma}
-              valueLabel={params.gamma.toFixed(1)}
-              onChange={(gamma) => onChange({ ...params, gamma })}
-            />
-          </>
-        )}
-
-        {params.mode === 'clahe' && (
-          <>
-            <TactileSlider
-              id="clahe-clip"
-              label="Clip Limit"
-              min={2}
-              max={60}
-              step={1}
-              value={params.clipLimit}
-              onChange={(clipLimit) => onChange({ ...params, clipLimit })}
-            />
-            <TactileSlider
-              id="clahe-grid"
-              label="Tile Grid Size"
-              min={2}
-              max={16}
-              step={1}
-              value={params.tileGridSize}
-              valueLabel={`${params.tileGridSize}×${params.tileGridSize}`}
-              onChange={(tileGridSize) => onChange({ ...params, tileGridSize })}
-            />
-          </>
-        )}
+        {(params.mode === 'levels' || params.mode === 'clahe' || params.mode === 'ela') &&
+          <ContrastControls params={params} onChange={onChange} />}
 
         {params.mode === 'channel' && (
           <>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-2">
               {COLOR_CHANNELS.map((ch) => (
                 <button
-                  key={ch.id}
+                  key={ch.id} aria-pressed={params.channel === ch.id}
                   type="button"
                   onClick={() => onChange({ ...params, channel: ch.id })}
-                  className={`rounded-control border px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+                  className={`rounded-control border px-3 min-h-10 py-2 text-xs font-semibold cursor-pointer ${
                     params.channel === ch.id
                       ? 'bg-accent text-accent-ink border-border-ink tactile-press-sm'
                       : 'bg-surface-2 text-ink-primary border-border-subtle hover:bg-surface-1'
@@ -252,13 +171,13 @@ export function FilterControls({ params, onChange }: FilterControlsProps) {
 
         {params.mode === 'fft' && (
           <>
-            <div className="grid grid-cols-4 gap-1.5">
+            <div className="grid grid-cols-4 gap-2">
               {FFT_CHANNELS.map((ch) => (
                 <button
-                  key={ch.id}
+                  key={ch.id} aria-pressed={params.channel === ch.id}
                   type="button"
                   onClick={() => onChange({ ...params, channel: ch.id })}
-                  className={`rounded-control border py-1.5 text-xs font-semibold cursor-pointer ${
+                  className={`rounded-control border min-h-10 py-2 text-xs font-semibold cursor-pointer ${
                     params.channel === ch.id
                       ? 'bg-accent text-accent-ink border-border-ink tactile-press-sm'
                       : 'bg-surface-2 text-ink-primary border-border-subtle hover:bg-surface-1'
@@ -283,9 +202,8 @@ export function FilterControls({ params, onChange }: FilterControlsProps) {
             <div className="flex items-start gap-2 rounded-table border border-border-subtle bg-surface-2 px-3 py-2 text-[11px] text-ink-secondary leading-relaxed">
               <Info className="h-3.5 w-3.5 shrink-0 mt-0.5 text-ink-primary" aria-hidden="true" />
               <span>
-                The center represents low spatial frequencies. Symmetric bright dots,
-                arcs, or concentric rings away from the center often indicate blind
-                frequency-domain watermarks or periodic synthetic patterns.
+                The FFT uses a square center crop up to 512 px, or resamples images
+                below 64 px. Symmetric peaks reveal periodic patterns.
               </span>
             </div>
           </>

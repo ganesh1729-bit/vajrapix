@@ -1,167 +1,71 @@
-import { Check, Copy, Search } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { DataTableFrame, PanelCard } from '../../components/common/PanelCard';
-import { TactileInput } from '../../components/common/TactileInput';
-import type { MetadataCategory, MetadataEntry } from '../../types/metadata';
-import { copyTextToClipboard } from '../../utils/format';
+import { useState } from 'react';
+import type { BinaryChunkInfo, ParsedMetadata } from '../../types/metadata';
 
-type CategoryFilter = 'all' | MetadataCategory;
-
-const FILTER_PILLS: ReadonlyArray<{ id: CategoryFilter; label: string }> = [
-  { id: 'all', label: 'All' },
-  { id: 'location', label: 'GPS' },
-  { id: 'device', label: 'Device' },
-  { id: 'software', label: 'Software' },
-  { id: 'datetime', label: 'Dates' },
-  { id: 'camera', label: 'Camera' },
-  { id: 'other', label: 'Binary/Other' },
-];
-
-interface MetadataTableProps {
-  entries: MetadataEntry[];
-  onLoadSample?: () => void;
+function HexView({ source, chunk, prefix }: { source: ArrayBuffer; chunk: BinaryChunkInfo; prefix: number }) {
+  const [page, setPage] = useState(0);
+  const size = Math.min(source.byteLength - chunk.offset, chunk.length + prefix);
+  const start = chunk.offset + page * 128;
+  const bytes = new Uint8Array(source, start, Math.min(size - page * 128, 128));
+  return (
+    <div className="space-y-2 py-2">
+      <p className="text-signal">Hex at 0x{start.toString(16).toUpperCase()}</p>
+      <p>{Array.from(bytes, n => n.toString(16).padStart(2, '0')).join(' ')}</p>
+      <p>{Array.from(bytes, n => n >= 32 && n < 127 ? String.fromCharCode(n) : '.').join('')}</p>
+      {size > 128 && <div className="flex gap-4">
+        <button className="p-2 underline disabled:opacity-50" disabled={!page} onClick={() => setPage(page-1)}>Previous</button>
+        <button className="p-2 underline disabled:opacity-50" disabled={(page+1)*128 >= size} onClick={() => setPage(page+1)}>Next bytes</button>
+      </div>}
+    </div>
+  );
 }
 
-export function MetadataTable({ entries }: MetadataTableProps) {
-  const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<CategoryFilter>('all');
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return entries.filter((entry) => {
-      if (category !== 'all' && entry.category !== category) return false;
-      if (!q) return true;
-      return (
-        entry.label.toLowerCase().includes(q) ||
-        entry.key.toLowerCase().includes(q) ||
-        entry.value.toLowerCase().includes(q)
-      );
-    });
-  }, [entries, query, category]);
-
-  const handleCopy = async (entry: MetadataEntry) => {
-    if (await copyTextToClipboard(entry.value)) {
-      setCopiedKey(entry.key);
-      window.setTimeout(() => setCopiedKey(null), 1500);
-    }
-  };
+const categories = ['all', 'device', 'location', 'datetime', 'software', 'camera', 'other', 'chunks'];
+const limit = 30;
+export function MetadataTable({ metadata, source }: { metadata: ParsedMetadata; source: ArrayBuffer }) {
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('all');
+  const [page, setPage] = useState(0);
+  const query = search.trim().toLowerCase();
+  const entries = metadata.entries.filter(e =>
+    (category === 'all' || category === e.category) && (!query || [e.label,e.key,e.value].some(v => v.toLowerCase().includes(query))));
+  const chunks = ['all','chunks'].includes(category) ? metadata.binaryChunks.filter(c =>
+    !query || [c.type, c.preview, '0x' + c.offset.toString(16)].some(v => v?.toLowerCase().includes(query))) : [];
+  const total = entries.length + chunks.length;
+  const start = page * limit;
+  const prefix = metadata.format === 'png' ? 12 : metadata.format === 'jpeg' ? 4 : 8;
 
   return (
-    <PanelCard padding="md" className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-ink-primary">
-          Metadata Entries
-        </h3>
-        <span className="tabular-mono text-[11px] font-semibold text-ink-secondary">
-          {filtered.length} / {entries.length}
-        </span>
+    <details className="terminal">
+      <summary className="font-semibold text-signal py-2">Tag &amp; chunk explorer · {metadata.entries.length + metadata.binaryChunks.length}</summary>
+      <div className="flex flex-wrap gap-2 py-4">
+        <input type="search" aria-label="Search tags and chunks" placeholder="Search tags and chunks" value={search}
+          onChange={e => { setSearch(e.target.value); setPage(0); }}
+          className="min-w-0 flex-1 rounded-control border border-signal bg-matrix p-2 placeholder:text-value" />
+        <select aria-label="Filter category" value={category} onChange={e => { setCategory(e.target.value); setPage(0); }}
+          className="rounded-control border border-signal bg-matrix p-2 capitalize">
+          {categories.map(c => <option key={c} value={c}>{c === 'datetime' ? 'Date/time' : c === 'chunks' ? 'Binary chunks' : c}</option>)}
+        </select>
       </div>
-
-      {entries.length > 0 && (
-        <>
-          <TactileInput
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter tag name or value…"
-            leadingIcon={<Search className="h-3.5 w-3.5" aria-hidden="true" />}
-            aria-label="Search metadata entries"
-          />
-
-          <div className="flex flex-wrap gap-1.5">
-            {FILTER_PILLS.map((pill) => {
-              const active = category === pill.id;
-              return (
-                <button
-                  key={pill.id}
-                  type="button"
-                  onClick={() => setCategory(pill.id)}
-                  className={`rounded-control border px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
-                    active
-                      ? 'bg-accent text-accent-ink border-border-ink tactile-press-sm'
-                      : 'bg-surface-2 text-ink-secondary border-border-subtle hover:text-ink-primary'
-                  }`}
-                >
-                  {pill.label}
-                </button>
-              );
-            })}
-          </div>
-        </>
-      )}
-
-      {entries.length === 0 ? (
-        <div className="rounded-table border border-border-subtle bg-surface-2 px-4 py-4 text-xs text-ink-secondary leading-relaxed space-y-1.5">
-          <p className="font-semibold text-ink-primary">
-            No privacy metadata entries found.
-          </p>
-          <p>
-            If this image came from WhatsApp, Instagram, or a screenshot, those apps
-            usually strip EXIF automatically. To inspect a rich file, load an
-            original camera JPEG via USB/Drive or try the built-in sample image.
-          </p>
-        </div>
-      ) : filtered.length === 0 ? (
-        <p className="text-xs text-ink-secondary py-2">
-          No entries match the current search/filter.
-        </p>
-      ) : (
-        <DataTableFrame>
-          <div className="max-h-96 overflow-auto editorial-scroll">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead className="sticky top-0 bg-surface-2 border-b border-border-ink">
-                <tr className="text-[11px] uppercase tracking-wider text-ink-secondary">
-                  <th className="px-3 py-2 font-semibold">Tag</th>
-                  <th className="px-3 py-2 font-semibold">Value</th>
-                  <th className="px-2 py-2 w-8" aria-label="Copy" />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border-subtle">
-                {filtered.map((entry) => (
-                  <tr
-                    key={entry.key}
-                    className="align-top hover:bg-surface-2/60"
-                  >
-                    <td className="px-3 py-2">
-                      <div className="font-semibold text-ink-primary">
-                        {entry.label}
-                      </div>
-                      <div className="flex items-center gap-1.5 mt-0.5">
-                        <span className="text-[10px] uppercase text-ink-muted">
-                          {entry.category}
-                        </span>
-                        {entry.isSensitive && (
-                          <span className="rounded-control border border-danger bg-danger-soft px-1.5 text-[9px] font-semibold text-danger">
-                            Sensitive
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-3 py-2 tabular-mono text-[11px] text-ink-primary break-all">
-                      {entry.value}
-                    </td>
-                    <td className="px-2 py-2 text-right">
-                      <button
-                        type="button"
-                        onClick={() => void handleCopy(entry)}
-                        title="Copy value"
-                        aria-label={`Copy ${entry.label}`}
-                        className="inline-flex h-6 w-6 items-center justify-center rounded-control border border-transparent hover:border-border-ink hover:bg-surface-1 text-ink-secondary hover:text-ink-primary cursor-pointer"
-                      >
-                        {copiedKey === entry.key ? (
-                          <Check className="h-3 w-3 text-accent" aria-hidden="true" />
-                        ) : (
-                          <Copy className="h-3 w-3" aria-hidden="true" />
-                        )}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </DataTableFrame>
-      )}
-    </PanelCard>
+      {total === 0 && <p>No matching fields or blocks.</p>}
+      {entries.slice(start, start + limit).map(e =>
+        <div key={e.key} className="border-t border-signal/30 py-2">
+          <span className={e.isSensitive ? 'text-caution' : 'text-signal'}>{e.isSensitive ? '[LEAK]' : '[TAG]'} {e.label}</span>
+          {e.value.length > 240 ? <details><summary>{e.value.slice(0, 96)}…</summary><p className="whitespace-pre-wrap">{e.value}</p></details> : <p>{e.value}</p>}
+        </div>)}
+      {chunks.slice(Math.max(0,start-entries.length), Math.max(0,start+limit-entries.length)).map(c =>
+        <details key={c.offset} className="border-t border-signal/30">
+          <summary className="py-2">
+            <span className={c.isPrivacyMetadata ? 'text-caution' : 'text-signal'}>[CHUNK] {c.type}</span> · 0x{c.offset.toString(16)} · {c.length} B
+            {c.isValidCrc !== undefined && <span className={c.isValidCrc ? 'text-signal' : 'text-leak'}> {c.isValidCrc ? 'CRC OK' : 'CRC FAIL'}</span>}
+          </summary>
+          {c.preview && <p className="whitespace-pre-wrap">{c.preview}</p>}
+          <HexView source={source} chunk={c} prefix={c.type === 'Trailing' ? 0 : prefix} />
+        </details>)}
+      {total > limit && <div className="flex flex-wrap justify-between items-center">
+        <button disabled={!page} className="underline p-2 disabled:opacity-50" onClick={() => setPage(page-1)}>Previous</button>
+        {page+1} / {Math.ceil(total/limit)}
+        <button disabled={start+limit >= total} className="underline p-2 disabled:opacity-50" onClick={() => setPage(page+1)}>Next</button>
+      </div>}
+    </details>
   );
 }

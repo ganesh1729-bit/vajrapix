@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react';
 import { ChevronDown } from 'lucide-react';
 
@@ -12,11 +13,13 @@ export function TactileInput({
   leadingIcon,
   mono = false,
   className = '',
-  id,
+  id: providedId,
   ...props
 }: TactileInputProps) {
+  const generatedId = useId();
+  const id = providedId ?? generatedId;
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex min-w-0 flex-col gap-1.5">
       {label && (
         <label htmlFor={id} className="text-xs font-medium text-ink-secondary pl-1">
           {label}
@@ -30,7 +33,7 @@ export function TactileInput({
         )}
         <input
           id={id}
-          className={`w-full rounded-control bg-surface-1 border border-border-ink text-sm text-ink-primary placeholder:text-ink-muted py-2 ${
+          className={`min-w-0 w-full rounded-control bg-surface-1 border border-border-ink text-sm text-ink-primary placeholder:text-ink-muted py-2 ${
             leadingIcon ? 'pl-9 pr-4' : 'px-4'
           } shadow-tactile focus:outline-2 focus:outline-offset-1 focus:outline-accent ${
             mono ? 'tabular-mono' : ''
@@ -56,11 +59,13 @@ export function TactileSelect({
   label,
   options,
   className = '',
-  id,
+  id: providedId,
   ...props
 }: TactileSelectProps) {
+  const generatedId = useId();
+  const id = providedId ?? generatedId;
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex min-w-0 flex-col gap-1.5">
       {label && (
         <label htmlFor={id} className="text-xs font-medium text-ink-secondary pl-1">
           {label}

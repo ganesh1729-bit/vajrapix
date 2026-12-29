@@ -12,9 +12,9 @@ describe('jpegSegments', () => {
   it('parses APP0, APP1, APP14, COM, and SOS with accurate privacy flags', () => {
     const enc = new TextEncoder();
     const jpeg = buildSyntheticJpeg([
-      makeJpegSegment(0xe0, enc.encode('JFIF\0\x01\x01')),
+      makeJpegSegment(0xe0, enc.encode('JFIF\0\x01\x01\0\0\x01\0\x01\0\0')),
       makeJpegSegment(0xe1, enc.encode('Exif\0\0GPS metadata')),
-      makeJpegSegment(0xee, enc.encode('Adobe\0')),
+      makeJpegSegment(0xee, enc.encode('Adobe\0d\0\0\0\0\x01')),
       makeJpegSegment(0xfe, enc.encode('Camera note comment')),
     ]);
 
@@ -34,6 +34,16 @@ describe('jpegSegments', () => {
     expect(segments[3]?.isPrivacyMetadata).toBe(true);
     expect(segments[3]?.preview).toContain('Camera note comment');
     expect(segments[4]?.isPrivacyMetadata).toBe(false);
+  });
+
+  it('flags nonstandard APP0 and APP14 content including incomplete headers', () => {
+    const image = buildSyntheticJpeg([
+      makeJpegSegment(0xe0, new Uint8Array(14)),
+      makeJpegSegment(0xee, new Uint8Array(12)),
+      makeJpegSegment(0xe0, new TextEncoder().encode('JFIF\0')),
+      makeJpegSegment(0xee, new TextEncoder().encode('Adobe')),
+    ]);
+    expect(parseJpegSegments(image).filter(c => c.isPrivacyMetadata)).toHaveLength(4);
   });
 
   it('skips multiple 0xFF padding bytes and byte-stuffed 0xFF 0x00 safely', () => {

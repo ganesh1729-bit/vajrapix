@@ -1,3 +1,7 @@
+import {
+  THEME_STORAGE_KEY, readImageDimensionsFromUrl, readInitialTab, readInitialTheme,
+  revokeUrl, syncTabQueryParam, syncThemeAttribute,
+} from './workspaceBrowser';
 import { create } from 'zustand';
 import type { ImageDimensions, RawPixelBuffer } from '../types/image';
 import type { InspectResponse } from '../workers/image.worker';
@@ -9,6 +13,7 @@ export type StageBackdrop = 'dark' | 'paper' | 'checker';
 
 export interface ProcessedMeta {
   label: string;
+  comparable?: boolean;
   width?: number;
   height?: number;
   durationMs?: number;
@@ -22,78 +27,14 @@ export interface ToastMessage {
   tone: 'info' | 'success' | 'danger';
 }
 
-const VALID_TABS: readonly WorkspaceTab[] = [
-  'inspector',
-  'sanitizer',
-  'forensics',
-  'watermark',
-];
-
-const THEME_STORAGE_KEY = 'vajrapix-theme';
-
-function readInitialTheme(): ThemeMode {
-  if (typeof window === 'undefined') return 'light';
-  try {
-    const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
-    return stored === 'dark' ? 'dark' : 'light';
-  } catch {
-    return 'light';
-  }
-}
-
-function readInitialTab(): WorkspaceTab {
-  if (typeof window === 'undefined') return 'inspector';
-  try {
-    const param = new URLSearchParams(window.location.search).get('tab');
-    if (param && (VALID_TABS as readonly string[]).includes(param)) {
-      return param as WorkspaceTab;
-    }
-  } catch {
-    // Ignore URL errors
-  }
-  return 'inspector';
-}
-
-function syncThemeAttribute(theme: ThemeMode): void {
-  if (typeof document === 'undefined') return;
-  if (theme === 'dark') {
-    document.documentElement.setAttribute('data-theme', 'dark');
-  } else {
-    document.documentElement.removeAttribute('data-theme');
-  }
-}
-
-function syncTabQueryParam(tab: WorkspaceTab): void {
-  if (typeof window === 'undefined') return;
-  try {
-    const url = new URL(window.location.href);
-    url.searchParams.set('tab', tab);
-    window.history.replaceState(null, '', url.toString());
-  } catch {
-    // Ignore history API errors
-  }
-}
-
-function revokeUrl(url: string | null): void {
-  if (url) {
-    URL.revokeObjectURL(url);
-  }
-}
-
-function readImageDimensionsFromUrl(url: string): Promise<ImageDimensions | null> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
-    img.onerror = () => resolve(null);
-    img.src = url;
-  });
-}
-
 let toastSeq = 1;
 let loadGeneration = 0;
+let readGeneration = 0;
+let decoding: Promise<RawPixelBuffer> | undefined;
 
 interface WorkspaceState {
   // Active image session
+  revision: number;
   file: File | null;
   name: string;
   mimeType: string;
@@ -141,6 +82,7 @@ const initialTheme = readInitialTheme();
 syncThemeAttribute(initialTheme);
 
 export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
+  revision: 0,
   file: null,
   name: '',
   mimeType: '',
@@ -164,12 +106,16 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   toast: null,
 
   async loadImageFile(file: File): Promise<void> {
+    const ticket = ++readGeneration;
     try {
       const buffer = await file.arrayBuffer();
+      if (ticket !== readGeneration) return;
       const mimeType = file.type || 'image/png';
-      await get().loadImageBuffer(buffer, file.name || 'image.png', mimeType);
+      const pending = get().loadImageBuffer(buffer, file.name || 'image.png', mimeType);
       set({ file });
+      await pending;
     } catch (err) {
+      if (ticket !== readGeneration) return;
       set({
         isLoading: false,
         loadingLabel: '',
@@ -179,21 +125,24 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
 
   async loadImageBuffer(buffer: ArrayBuffer, name: string, mimeType: string): Promise<void> {
+    ++readGeneration;
+    decoding = undefined;
+    if (get().originalBuffer) terminateImageWorker();
     const myGen = ++loadGeneration;
     const prev = get();
     revokeUrl(prev.previewUrl);
     revokeUrl(prev.processedUrl);
 
-    const clonedBuffer = buffer.slice(0);
-    const blob = new Blob([clonedBuffer], { type: mimeType || 'image/png' });
+    const blob = new Blob([buffer], { type: mimeType || 'image/png' });
     const previewUrl = URL.createObjectURL(blob);
 
     set({
+      toast: null,
       file: null,
       name,
       mimeType: mimeType || 'image/png',
-      sizeBytes: clonedBuffer.byteLength,
-      originalBuffer: clonedBuffer,
+      sizeBytes: buffer.byteLength,
+      originalBuffer: buffer,
       previewUrl,
       dimensions: null,
       inspectResult: null,
@@ -206,17 +155,16 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     });
 
     const dimsPromise = readImageDimensionsFromUrl(previewUrl);
-    const inspectPromise = imageEngine.inspectImage(clonedBuffer);
 
     try {
-      const [dimensions, inspectResult] = await Promise.all([dimsPromise, inspectPromise]);
+      const [dimensions, inspectResult] = await Promise.all([dimsPromise, imageEngine.inspectImage(buffer, name)]);
       if (myGen !== loadGeneration) return;
 
       if (!dimensions) {
+        get().clearImage();
         set({
           isLoading: false,
           loadingLabel: '',
-          inspectResult,
           error: 'Could not decode image preview. The file may be corrupted or an unsupported format.',
         });
         return;
@@ -228,9 +176,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         isLoading: false,
         loadingLabel: '',
       });
-      get().showToast(`Loaded ${name} locally`, 'success');
     } catch (err) {
       if (myGen !== loadGeneration) return;
+      get().clearImage();
       set({
         isLoading: false,
         loadingLabel: '',
@@ -243,12 +191,16 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
 
   clearImage(): void {
+    ++readGeneration;
     ++loadGeneration;
+    decoding = undefined;
+    terminateImageWorker();
     const prev = get();
     revokeUrl(prev.previewUrl);
     revokeUrl(prev.processedUrl);
     set({
       file: null,
+      toast: null,
       name: '',
       mimeType: '',
       sizeBytes: 0,
@@ -267,7 +219,15 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   setActiveTab(tab: WorkspaceTab): void {
     syncTabQueryParam(tab);
-    set({ activeTab: tab });
+    if (tab === get().activeTab) return;
+    const { inspectResult, isLoading } = get();
+    if (inspectResult && isLoading) {
+      ++loadGeneration;
+      decoding = undefined;
+      terminateImageWorker();
+    }
+    get().clearProcessedOutput();
+    set({ activeTab: tab, ...(inspectResult && { isLoading: false, loadingLabel: '', error: null }) });
   },
 
   setTheme(theme: ThemeMode): void {
@@ -297,12 +257,14 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     const myGen = loadGeneration;
     set({ isLoading: true, loadingLabel: 'Decoding raw RGBA pixels…', error: null });
     try {
-      const decoded = await imageEngine.decodeImageToPixels(originalBuffer);
+      const request = decoding ??= imageEngine.decodeImageToPixels(originalBuffer);
+      const decoded = await request;
       if (myGen !== loadGeneration) return null;
       set({ rawPixels: decoded, isLoading: false, loadingLabel: '' });
       return decoded;
     } catch (err) {
       if (myGen !== loadGeneration) return null;
+      decoding = undefined;
       set({
         isLoading: false,
         loadingLabel: '',
@@ -349,9 +311,14 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
 
   resetWorker(): void {
+    ++readGeneration;
     ++loadGeneration;
+    decoding = undefined;
     terminateImageWorker();
+    get().clearProcessedOutput();
+    if (!get().dimensions || !get().inspectResult) return get().clearImage();
     set({
+      revision: get().revision + 1,
       isLoading: false,
       loadingLabel: '',
       error: null,

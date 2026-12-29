@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import type { InputHTMLAttributes } from 'react';
 
 interface TactileSliderProps
@@ -13,12 +14,14 @@ export function TactileSlider({
   value,
   valueLabel,
   onChange,
-  id,
+  id: providedId,
   className = '',
   ...props
 }: TactileSliderProps) {
+  const generatedId = useId();
+  const id = providedId ?? generatedId;
   return (
-    <div className={`flex flex-col gap-2 ${className}`}>
+    <div className={`flex min-w-0 flex-col gap-2 ${className}`}>
       <div className="flex items-center justify-between gap-2">
         <label htmlFor={id} className="text-xs font-semibold text-ink-secondary">
           {label}

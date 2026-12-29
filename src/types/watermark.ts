@@ -2,6 +2,7 @@ import type { RawPixelBuffer } from './image';
 
 export type VisibleWatermarkPosition =
   | 'tiled'
+  | 'top' | 'left' | 'right' | 'bottom'
   | 'center'
   | 'top-left'
   | 'top-right'
@@ -19,6 +20,12 @@ export interface VisibleWatermarkOpts {
   tileGapX?: number;
   tileGapY?: number;
   fontFamily?: string;
+  fontWeight?: number;
+  outline?: boolean;
+  logo?: RawPixelBuffer;
+  scale?: number;
+  margin?: number;
+  stagger?: boolean;
 }
 
 export interface LsbEncodeOpts {
@@ -54,3 +61,5 @@ export interface LsbDecodeResult {
   bitsPerChannel?: 1 | 2;
   payloadBytes?: number;
 }
+
+export type VisibleWatermarkOptions = VisibleWatermarkOpts;

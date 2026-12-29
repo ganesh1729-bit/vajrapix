@@ -29,32 +29,25 @@ export function isJpeg(bytes: Uint8Array): boolean {
   return bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xd8;
 }
 
-function isPrivacyJpegMarker(marker: number): boolean {
-  // APP1..APP13, APP15, and COM carry EXIF, XMP, ICC, IPTC, or user comments.
-  // APP0 (JFIF) and APP14 (Adobe color transform) are standard encoder structural headers.
-  if (marker === 0xfe) return true;
-  if (marker >= 0xe1 && marker <= 0xed) return true;
-  if (marker === 0xef) return true;
-  return false;
+function isPrivacyJpegMarker(marker: number, payload: Uint8Array): boolean {
+  // Only the fixed structural headers without thumbnails are exempt.
+  if (marker === 0xe0) {
+    return payload.length !== 14 || String.fromCharCode(...payload.subarray(0, 5)) !== 'JFIF\0' ||
+      payload[12] !== 0 || payload[13] !== 0;
+  }
+  if (marker === 0xee) {
+    return payload.length !== 12 || String.fromCharCode(...payload.subarray(0, 5)) !== 'Adobe' ||
+      payload[11]! > 2;
+  }
+  return marker === 0xfe || (marker >= 0xe1 && marker <= 0xef);
 }
 
 function readSegmentPreview(marker: number, payload: Uint8Array): string | undefined {
-  if (marker === 0xfe || marker === 0xe1 || marker === 0xed) {
-    const decoder = new TextDecoder('utf-8', { fatal: false });
-    const text = decoder
-      .decode(payload.subarray(0, Math.min(payload.length, 160)))
-      .replace(/[^\x20-\x7e]+/g, ' ')
-      .trim();
-    if (!text) return undefined;
-    return text.length > 120 ? `${text.slice(0, 120)}…` : text;
-  }
-  return undefined;
+  if (marker < 0xe0) return;
+  const length = marker === 0xe1 || marker === 0xfe ? 65535 : 256;
+  return new TextDecoder().decode(payload.subarray(0, length)).replace(/[\x00-\x1f]+/g, ' ').trim();
 }
 
-/**
- * Scans JPEG marker segments prior to entropy-coded image data (SOS).
- * Used both for forensic inspection and post-sanitization clean verification.
- */
 export function parseJpegSegments(bytes: Uint8Array): BinaryChunkInfo[] {
   if (!isJpeg(bytes)) return [];
 
@@ -77,14 +70,9 @@ export function parseJpegSegments(bytes: Uint8Array): BinaryChunkInfo[] {
     const markerStart = offset - 1;
     offset++;
 
-    // EOI or SOS ends header scanning
-    if (marker === 0xd9) break;
-    if (marker === 0xda) {
-      segments.push({
-        type: JPEG_MARKER_NAMES[marker] ?? 'SOS',
-        offset: markerStart,
-        length: bytes.length - markerStart,
-        isPrivacyMetadata: false,
+    if (marker === 0xd9) {
+      if (offset < bytes.length) segments.push({
+        type: 'Trailing', offset, length: bytes.length - offset, isPrivacyMetadata: true,
       });
       break;
     }
@@ -99,7 +87,19 @@ export function parseJpegSegments(bytes: Uint8Array): BinaryChunkInfo[] {
     if (segLength < 2) break;
 
     const payloadStart = offset + 2;
-    const payloadEnd = Math.min(offset + segLength, bytes.length);
+    let payloadEnd = Math.min(offset + segLength, bytes.length);
+    // Scan data may contain stuffed FF, restart markers and further progressive scans.
+    if (marker === 0xda) {
+      while (payloadEnd < bytes.length) {
+        const ff = bytes.indexOf(0xff, payloadEnd);
+        if (ff < 0) { payloadEnd = bytes.length; break; }
+        const next = bytes[ff + 1];
+        payloadEnd = ff;
+        if (next === 0xff) payloadEnd++;
+        else if (next === 0 || (next !== undefined && next >= 0xd0 && next <= 0xd7)) payloadEnd += 2;
+        else break;
+      }
+    }
     const payload = bytes.subarray(payloadStart, payloadEnd);
 
     segments.push({
@@ -107,8 +107,8 @@ export function parseJpegSegments(bytes: Uint8Array): BinaryChunkInfo[] {
         JPEG_MARKER_NAMES[marker] ??
         `0xFF${marker.toString(16).toUpperCase().padStart(2, '0')}`,
       offset: markerStart,
-      length: segLength - 2,
-      isPrivacyMetadata: isPrivacyJpegMarker(marker),
+      length: payload.length,
+      isPrivacyMetadata: isPrivacyJpegMarker(marker, payload),
       preview: readSegmentPreview(marker, payload),
     });
 

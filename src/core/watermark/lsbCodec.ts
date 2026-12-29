@@ -147,12 +147,12 @@ export async function encodeLsbWatermark(
   }
 
   const bitsPerChannel: 1 | 2 = opts.bitsPerChannel ?? 1;
-  const trimmedPass = opts.passphrase?.trim() ?? '';
-  const isEncrypted = trimmedPass.length > 0;
+  const password = opts.passphrase ?? '';
+  const isEncrypted = password.length > 0;
 
   const rawTextBytes = new TextEncoder().encode(opts.message);
   const payload = isEncrypted
-    ? await encryptPayload(rawTextBytes, trimmedPass)
+    ? await encryptPayload(rawTextBytes, password)
     : rawTextBytes;
 
   const capacity = calculateLsbCapacity(src, bitsPerChannel);
@@ -246,8 +246,8 @@ export async function decodeLsbWatermark(
 
     const isEncrypted = (flags & FLAG_ENCRYPTED) !== 0;
     if (isEncrypted) {
-      const trimmedPass = passphrase?.trim() ?? '';
-      if (!trimmedPass) {
+      const password = passphrase ?? '';
+      if (!password) {
         return {
           found: true,
           isEncrypted: true,
@@ -258,11 +258,11 @@ export async function decodeLsbWatermark(
       }
 
       try {
-        const decrypted = await decryptPayload(payload, trimmedPass);
+        const decrypted = await decryptPayload(payload, password);
         return {
           found: true,
           isEncrypted: true,
-          message: new TextDecoder().decode(decrypted),
+          message: new TextDecoder('utf-8', { ignoreBOM: true }).decode(decrypted),
           bitsPerChannel,
           payloadBytes: payloadLength,
         };
@@ -284,7 +284,7 @@ export async function decodeLsbWatermark(
     return {
       found: true,
       isEncrypted: false,
-      message: new TextDecoder().decode(payload),
+      message: new TextDecoder('utf-8', { ignoreBOM: true }).decode(payload),
       bitsPerChannel,
       payloadBytes: payloadLength,
     };

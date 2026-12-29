@@ -1,98 +1,50 @@
-import { ChevronDown, ChevronRight, Layers } from 'lucide-react';
-import { useState } from 'react';
-import { DataTableFrame, PanelCard } from '../../components/common/PanelCard';
-import type { BinaryChunkInfo } from '../../types/metadata';
-import { formatBytes } from '../../utils/format';
+import type { InspectResult, PixelStats } from '../../types/metadata';
 
-export function BinaryChunksPanel({ chunks }: { chunks: BinaryChunkInfo[] }) {
-  const [expanded, setExpanded] = useState(false);
+const fills = ['bg-signal', 'bg-caution', 'bg-leak', 'bg-blue-signal', 'bg-value', 'bg-accent', 'bg-ink-muted'];
+const channels = [['r', 'text-leak'], ['g', 'text-signal'], ['b', 'text-blue-signal']] as const;
 
-  if (chunks.length === 0) return null;
-
-  const privacyCount = chunks.filter((c) => c.isPrivacyMetadata).length;
-
+function Histogram({ stats }: { stats: PixelStats }) {
+  const { histogram, megapixels, aspectRatio, hasAlpha } = stats;
+  const peak = Math.log1p(Math.max(1, ...histogram.r, ...histogram.g, ...histogram.b));
   return (
-    <PanelCard padding="none">
-      <button
-        type="button"
-        onClick={() => setExpanded((v) => !v)}
-        aria-expanded={expanded}
-        className="flex w-full items-center justify-between gap-2 px-5 py-3.5 text-left cursor-pointer hover:bg-surface-2/60 rounded-panel"
-      >
-        <div className="flex items-center gap-2">
-          <Layers className="h-4 w-4 text-ink-primary" aria-hidden="true" />
-          <span className="text-sm font-semibold text-ink-primary">
-            Raw Binary Chunks / Segments
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="tabular-mono text-[11px] font-semibold text-ink-secondary">
-            {chunks.length} total · {privacyCount} privacy
-          </span>
-          {expanded ? (
-            <ChevronDown className="h-4 w-4 text-ink-primary" aria-hidden="true" />
-          ) : (
-            <ChevronRight className="h-4 w-4 text-ink-primary" aria-hidden="true" />
-          )}
-        </div>
-      </button>
+    <details>
+      <summary className="py-2">RGB histogram · {megapixels.toFixed(2)} MP · {aspectRatio} · {hasAlpha ? 'Transparency' : 'Opaque'}</summary>
+      <svg viewBox="0 0 256 72" role="img" aria-label="Log pixel counts by channel, dark to bright" className="w-full">
+        {channels.map(([key, color]) =>
+          <polyline key={key} fill="none" stroke="currentColor" className={color}
+            points={histogram[key].map((n, x) => x + ',' + (70 - 68 * Math.log1p(n) / peak)).join(' ')} />)}
+      </svg>
+      <p className="flex justify-between">
+        <span>0</span>
+        <span>{channels.map(([key, color]) => <span key={key} className={color}> {key.toUpperCase()} </span>)} · log scale</span>
+        <span>255</span>
+      </p>
+    </details>
+  );
+}
 
-      {expanded && (
-        <div className="border-t border-border-ink p-4">
-          <DataTableFrame>
-            <div className="max-h-72 overflow-auto editorial-scroll">
-              <table className="w-full text-left text-[11px] border-collapse">
-                <thead className="sticky top-0 bg-surface-2 border-b border-border-ink">
-                  <tr className="text-[10px] uppercase tracking-wider text-ink-secondary">
-                    <th className="px-3 py-2 font-semibold">Type</th>
-                    <th className="px-3 py-2 font-semibold">Offset</th>
-                    <th className="px-3 py-2 font-semibold">Size</th>
-                    <th className="px-3 py-2 font-semibold">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border-subtle">
-                  {chunks.map((chunk, i) => (
-                    <tr key={`${chunk.type}-${chunk.offset}-${i}`} className="align-top">
-                      <td className="px-3 py-2">
-                        <span className="tabular-mono font-semibold text-ink-primary">
-                          {chunk.type}
-                        </span>
-                        {chunk.preview && (
-                          <p className="mt-0.5 tabular-mono text-[10px] text-ink-secondary break-all">
-                            {chunk.preview}
-                          </p>
-                        )}
-                      </td>
-                      <td className="px-3 py-2 tabular-mono text-ink-secondary">
-                        0x{chunk.offset.toString(16).toUpperCase()}
-                      </td>
-                      <td className="px-3 py-2 tabular-mono text-ink-secondary">
-                        {formatBytes(chunk.length)}
-                      </td>
-                      <td className="px-3 py-2 whitespace-nowrap">
-                        {chunk.isPrivacyMetadata ? (
-                          <span className="rounded-control border border-warning bg-warning-soft px-1.5 py-0.5 text-[10px] font-semibold text-ink-primary">
-                            Metadata
-                          </span>
-                        ) : (
-                          <span className="rounded-control border border-border-subtle bg-surface-2 px-1.5 py-0.5 text-[10px] text-ink-secondary">
-                            Structural
-                          </span>
-                        )}
-                        {chunk.isValidCrc === false && (
-                          <span className="ml-1 rounded-control border border-danger bg-danger-soft px-1.5 py-0.5 text-[10px] font-semibold text-danger">
-                            Bad CRC
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </DataTableFrame>
-        </div>
-      )}
-    </PanelCard>
+export function BinaryChunksPanel({ report }: { report: InspectResult }) {
+  const { evidence: { anatomy, jpeg }, metadata, stats } = report;
+  return (
+    <section className="terminal space-y-2">
+      <h2 className="font-semibold text-signal">COMPRESSION &amp; BINARY ANATOMY</h2>
+      {jpeg?.bpp && <p>{jpeg.bpp.toFixed(2)} bits/pixel · {jpeg.compressionRatio?.toFixed(1)}:1 vs uncompressed</p>}
+      <div className="flex h-4" aria-hidden="true">
+        {anatomy.map(({label, bytes}, i) =>
+          <span key={label} className={fills[i]} style={{ width: 100 * bytes / metadata.fileSizeBytes + '%' }} />)}
+      </div>
+      <div className="flex flex-wrap gap-x-4 gap-y-2 border-b border-signal/30 pb-4">
+        {anatomy.map(({label, bytes}, i) =>
+          <span key={label}><span className={'inline-block size-2 ' + fills[i]} /> {label} {bytes.toLocaleString()} B</span>)}
+      </div>
+      {stats && <Histogram stats={stats} />}
+      {jpeg?.tables.map(({id, values}, i) =>
+        <details key={i}>
+          <summary className="py-2">[DQT] Table {id} · zigzag order</summary>
+          <div className="grid grid-cols-8 gap-y-2 text-right">
+            {values.map((v,k) => <span key={k}>{v}</span>)}
+          </div>
+        </details>)}
+    </section>
   );
 }

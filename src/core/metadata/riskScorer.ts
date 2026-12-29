@@ -134,6 +134,21 @@ export function scorePrivacyRisk(meta: ParsedMetadata): PrivacyRiskReport {
     });
   }
 
+  if (meta.binaryChunks.some(c => c.type === 'Trailing')) {
+    score += 20;
+    findings.push({ id: 'trailing', severity: 'caution', category: 'other',
+      title: 'Appended data', detail: 'The file continues after the image ends. Check the signature before sharing.' });
+  }
+  if (!score && (meta.totalTagCount || meta.binaryChunks.some(c => c.isPrivacyMetadata))) {
+    score = 8;
+    findings.push({ id: 'unclassified', severity: 'caution', category: 'other',
+      title: 'Additional metadata', detail: 'Review the embedded fields and binary blocks before sharing.' });
+  }
+  if (meta.format === 'unknown' && !score) {
+    findings.push({ id: 'limited', severity: 'caution', category: 'other',
+      title: 'Limited inspection', detail: 'This format does not support a complete binary inspection.' });
+  }
+
   const clampedScore = Math.min(100, Math.max(0, score));
   let level: RiskLevel = 'safe';
   if (clampedScore >= 45) {
@@ -149,10 +164,10 @@ export function scorePrivacyRisk(meta: ParsedMetadata): PrivacyRiskReport {
   } else if (level === 'caution') {
     summary =
       meta.totalTagCount > 0
-        ? `${meta.totalTagCount} metadata tag(s) detected. No GPS found, but device or software traces remain.`
-        : 'Privacy-relevant binary chunks detected in file headers. Sanitize before sharing.';
+        ? `${meta.totalTagCount} metadata tag(s) detected. Review the findings before sharing.`
+        : 'Inspection needs review. Check the findings below.';
   } else {
-    summary = 'Clean file headers: no personal metadata, GPS coordinates, or hidden thumbnails detected.';
+    summary = 'No personal metadata, GPS coordinates or hidden thumbnails detected in supported headers.';
   }
 
   return {

@@ -13,12 +13,29 @@ import type {
 let rawWorker: Worker | null = null;
 let workerProxy: Comlink.Remote<ImageWorkerApi> | null = null;
 
+// Comlink cannot reject outstanding requests when its underlying Worker dies.
+const pending = new Set<(reason: Error) => void>();
+
+function request<T>(invoke: (worker: Comlink.Remote<ImageWorkerApi>) => Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const work = invoke(getWorker());
+    pending.add(reject);
+    work.then(resolve, reject).finally(() => pending.delete(reject));
+  });
+}
+
 function getWorker(): Comlink.Remote<ImageWorkerApi> {
   if (!workerProxy) {
     rawWorker = new Worker(new URL('./image.worker.ts', import.meta.url), {
       type: 'module',
     });
-    workerProxy = Comlink.wrap<ImageWorkerApi>(rawWorker);
+    const worker = rawWorker;
+    const fail = () => {
+      if (worker === rawWorker) terminateImageWorker(new Error('Image worker failed. Reload the image to retry.'));
+    };
+    worker.addEventListener('error', fail);
+    worker.addEventListener('messageerror', fail);
+    workerProxy = Comlink.wrap<ImageWorkerApi>(worker);
   }
   return workerProxy;
 }
@@ -27,7 +44,9 @@ function getWorker(): Comlink.Remote<ImageWorkerApi> {
  * Terminates the active worker (useful if a user cancels a heavy 48MP task
  * or resets the workspace). The next call transparently spawns a fresh worker.
  */
-export function terminateImageWorker(): void {
+export function terminateImageWorker(reason = new Error('Processing cancelled.')): void {
+  for (const reject of pending) reject(reason);
+  pending.clear();
   if (workerProxy) {
     workerProxy[Comlink.releaseProxy]();
     workerProxy = null;
@@ -55,9 +74,9 @@ function clonePixelsForTransfer(pixels: RawPixelBuffer): RawPixelBuffer {
 }
 
 export const imageEngine = {
-  inspectImage(buffer: ArrayBuffer): Promise<InspectResponse> {
+  inspectImage(buffer: ArrayBuffer, filename = ''): Promise<InspectResponse> {
     const copy = cloneForTransfer(buffer);
-    return getWorker().inspectImage(Comlink.transfer(copy, [copy]));
+    return request(worker => worker.inspectImage(Comlink.transfer(copy, [copy]), filename));
   },
 
   sanitizeImage(
@@ -65,12 +84,12 @@ export const imageEngine = {
     options: SanitizeOptions
   ): Promise<SanitizeResponse> {
     const copy = cloneForTransfer(buffer);
-    return getWorker().sanitizeImage(Comlink.transfer(copy, [copy]), options);
+    return request(worker => worker.sanitizeImage(Comlink.transfer(copy, [copy]), options));
   },
 
   decodeImageToPixels(buffer: ArrayBuffer): Promise<RawPixelBuffer> {
     const copy = cloneForTransfer(buffer);
-    return getWorker().decodeImageToPixels(Comlink.transfer(copy, [copy]));
+    return request(worker => worker.decodeImageToPixels(Comlink.transfer(copy, [copy])));
   },
 
   encodePixelsToImage(
@@ -79,11 +98,11 @@ export const imageEngine = {
     quality = 0.92
   ): Promise<ArrayBuffer> {
     const copy = clonePixelsForTransfer(pixels);
-    return getWorker().encodePixelsToImage(
+    return request(worker => worker.encodePixelsToImage(
       Comlink.transfer(copy, [copy.data.buffer]),
       format,
       quality
-    );
+    ));
   },
 
   runForensics(
@@ -91,10 +110,10 @@ export const imageEngine = {
     params: ForensicParams
   ): Promise<ForensicResult> {
     const copy = clonePixelsForTransfer(pixels);
-    return getWorker().runForensics(
+    return request(worker => worker.runForensics(
       Comlink.transfer(copy, [copy.data.buffer]),
       params
-    );
+    ));
   },
 
   applyVisibleWatermark(
@@ -102,10 +121,10 @@ export const imageEngine = {
     opts: VisibleWatermarkOpts
   ): Promise<RawPixelBuffer> {
     const copy = clonePixelsForTransfer(pixels);
-    return getWorker().applyVisibleWatermark(
+    return request(worker => worker.applyVisibleWatermark(
       Comlink.transfer(copy, [copy.data.buffer]),
       opts
-    );
+    ));
   },
 
   getLsbCapacity(
@@ -113,10 +132,10 @@ export const imageEngine = {
     bitsPerChannel: 1 | 2 = 1
   ): Promise<LsbCapacityInfo> {
     const copy = clonePixelsForTransfer(pixels);
-    return getWorker().getLsbCapacity(
+    return request(worker => worker.getLsbCapacity(
       Comlink.transfer(copy, [copy.data.buffer]),
       bitsPerChannel
-    );
+    ));
   },
 
   encodeLsbWatermark(
@@ -124,10 +143,10 @@ export const imageEngine = {
     opts: LsbEncodeOpts
   ): Promise<LsbEncodeResult> {
     const copy = clonePixelsForTransfer(pixels);
-    return getWorker().encodeLsbWatermark(
+    return request(worker => worker.encodeLsbWatermark(
       Comlink.transfer(copy, [copy.data.buffer]),
       opts
-    );
+    ));
   },
 
   decodeLsbWatermark(
@@ -135,9 +154,9 @@ export const imageEngine = {
     passphrase?: string
   ): Promise<LsbDecodeResult> {
     const copy = clonePixelsForTransfer(pixels);
-    return getWorker().decodeLsbWatermark(
+    return request(worker => worker.decodeLsbWatermark(
       Comlink.transfer(copy, [copy.data.buffer]),
       passphrase
-    );
+    ));
   },
 };

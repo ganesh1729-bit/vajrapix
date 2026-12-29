@@ -46,7 +46,7 @@ export function ActionButton({
     <button
       type={type}
       disabled={isDisabled}
-      className={`inline-flex items-center justify-center rounded-control font-semibold tracking-tight whitespace-nowrap select-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
+      className={`inline-flex items-center justify-center rounded-control font-semibold tracking-tight min-h-10 whitespace-normal select-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
       {...props}
     >
       {isLoading ? (

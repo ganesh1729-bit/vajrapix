@@ -22,20 +22,15 @@ export function WorkspaceShell({ children }: WorkspaceShellProps) {
       {!previewUrl ? (
         <EmptyState />
       ) : (
-        <div className="grid flex-1 grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
-          {/* Left Optical Viewport (~62%) */}
-          <div className="lg:col-span-7 xl:col-span-8 lg:sticky lg:top-[76px] lg:h-[calc(100vh-110px)]">
-            <CanvasViewport />
+        <div className="grid flex-1 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start">
+          <div className="min-w-0 h-[55svh] min-h-[440px] lg:sticky lg:top-4 xl:top-20 lg:h-[calc(100svh-104px)]">
+            <CanvasViewport key={previewUrl} />
           </div>
 
-          {/* Right Active Tool Panel (~38%) */}
-          <aside className="flex flex-col gap-3 lg:col-span-5 xl:col-span-4">
+          <aside className="flex flex-col gap-4">
             {/* Compact Replace / Clear bar visible below xl */}
             <div className="flex items-center justify-end gap-2 xl:hidden">
-              <Dropzone className="inline-flex">
-                <ActionButton variant="secondary" size="sm" tabIndex={-1}>
-                  Load New
-                </ActionButton>
+              <Dropzone className="inline-flex bg-surface-1">Load New
               </Dropzone>
               <ActionButton
                 variant="ghost"

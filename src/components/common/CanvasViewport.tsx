@@ -1,31 +1,8 @@
-import {
-  Columns2,
-  Grid,
-  Loader2,
-  Maximize2,
-  Minus,
-  Moon,
-  Plus,
-  Square,
-  Sun,
-  X,
-} from 'lucide-react';
+import { Loader2 } from 'lucide-react';
+import { MIN_ZOOM, ViewportToolbar } from './ViewportToolbar';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useWorkspaceStore, type StageBackdrop } from '../../store/useWorkspaceStore';
+import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { formatBytes, formatMimeShort } from '../../utils/format';
-
-const MIN_ZOOM = 0.25;
-const MAX_ZOOM = 8;
-
-const BACKDROP_OPTIONS: ReadonlyArray<{
-  id: StageBackdrop;
-  label: string;
-  Icon: typeof Moon;
-}> = [
-  { id: 'dark', label: 'Dark Matte', Icon: Moon },
-  { id: 'paper', label: 'Paper Light', Icon: Sun },
-  { id: 'checker', label: 'Checkerboard', Icon: Grid },
-];
 
 export function CanvasViewport() {
   const previewUrl = useWorkspaceStore((s) => s.previewUrl);
@@ -38,14 +15,13 @@ export function CanvasViewport() {
   const isLoading = useWorkspaceStore((s) => s.isLoading);
   const loadingLabel = useWorkspaceStore((s) => s.loadingLabel);
   const stageBackdrop = useWorkspaceStore((s) => s.stageBackdrop);
-  const setStageBackdrop = useWorkspaceStore((s) => s.setStageBackdrop);
-  const clearProcessedOutput = useWorkspaceStore((s) => s.clearProcessedOutput);
+  const cancel = useWorkspaceStore((s) => s.resetWorker);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [compareSplit, setCompareSplit] = useState(50);
-  const [showSplit, setShowSplit] = useState(false);
+  const [splitEnabled, setShowSplit] = useState(false);
   const [peekOriginal, setPeekOriginal] = useState(false);
   const dragRef = useRef<{ active: boolean; startX: number; startY: number; origX: number; origY: number }>({
     active: false,
@@ -55,9 +31,14 @@ export function CanvasViewport() {
     origY: 0,
   });
 
+  const comparable = processedMeta?.comparable !== false && (!dimensions || !processedMeta?.width || !processedMeta.height ||
+    Math.abs(dimensions.width / dimensions.height - processedMeta.width / processedMeta.height) < 0.01);
+  const showSplit = comparable && splitEnabled;
+  const width = comparable ? dimensions?.width : processedMeta?.width;
+  const height = comparable ? dimensions?.height : processedMeta?.height;
   const fitToStage = useCallback(() => {
     const el = stageRef.current;
-    if (!el || !dimensions) {
+    if (!el || !width || !height) {
       setZoom(1);
       setPan({ x: 0, y: 0 });
       return;
@@ -65,40 +46,43 @@ export function CanvasViewport() {
     const pad = 40;
     const availW = Math.max(100, el.clientWidth - pad);
     const availH = Math.max(100, el.clientHeight - pad);
-    const scale = Math.min(availW / dimensions.width, availH / dimensions.height, 1);
+    const scale = Math.min(availW / width, availH / height, 1);
     setZoom(Math.max(MIN_ZOOM, Number(scale.toFixed(3))));
     setPan({ x: 0, y: 0 });
-  }, [dimensions]);
+  }, [width, height]);
 
   // Auto-fit when a new image finishes decoding
   useEffect(() => {
     fitToStage();
+    const observer = new ResizeObserver(fitToStage);
+    if (stageRef.current) observer.observe(stageRef.current);
+    return () => observer.disconnect();
   }, [previewUrl, fitToStage]);
 
   // Enable split comparison automatically when a processed output first arrives
   useEffect(() => {
-    if (processedUrl) {
+    if (processedUrl && comparable) {
       setShowSplit(true);
       setCompareSplit(50);
     } else {
       setShowSplit(false);
     }
-  }, [processedUrl]);
+  }, [Boolean(processedUrl), comparable]);
 
   // Keyboard shortcuts: '0' = Fit, hold Space = peek original
   useEffect(() => {
     const isTyping = (target: EventTarget | null) => {
       const el = target as HTMLElement | null;
       return Boolean(
-        el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)
+        el && (el.closest('button,select,summary,[role=button]') || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)
       );
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (isTyping(e.target)) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
       if (e.key === '0') {
         fitToStage();
-      } else if (e.code === 'Space' && processedUrl && !e.repeat) {
+      } else if (e.code === 'Space' && processedUrl) {
         e.preventDefault();
         setPeekOriginal(true);
       }
@@ -110,22 +94,20 @@ export function CanvasViewport() {
       }
     };
 
+    const release = () => setPeekOriginal(false);
+    window.addEventListener('blur', release);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     return () => {
+      window.removeEventListener('blur', release);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
   }, [fitToStage, processedUrl]);
 
-  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.15 : 0.87;
-    setZoom((prev) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Number((prev * factor).toFixed(3)))));
-  };
-
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || (e.target as Element).closest('button')) return;
+    e.currentTarget.focus({ preventScroll: true });
     dragRef.current = {
       active: true,
       startX: e.clientX,
@@ -155,127 +137,28 @@ export function CanvasViewport() {
         ? 'stage-checkerboard'
         : 'bg-surface-canvas';
 
-  const zoomPercent = Math.round(zoom * 100);
   const displayProcessed = Boolean(processedUrl) && !peekOriginal;
   const activeUrl = displayProcessed ? processedUrl : previewUrl;
 
   return (
     <div className="flex h-full min-h-[420px] flex-col rounded-panel border border-border-ink bg-surface-1 overflow-hidden">
-      {/* Top Compact Viewport Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-ink bg-surface-1 px-3 py-2">
-        {/* Stage Backdrop Switcher */}
-        <div
-          className="inline-flex items-center gap-1 rounded-control border border-border-ink bg-surface-2 p-0.5"
-          role="group"
-          aria-label="Canvas stage backdrop"
-        >
-          {BACKDROP_OPTIONS.map(({ id, label, Icon }) => {
-            const active = stageBackdrop === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                title={label}
-                aria-label={label}
-                aria-pressed={active}
-                onClick={() => setStageBackdrop(id)}
-                className={`inline-flex h-6 w-7 items-center justify-center rounded-control transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-accent text-accent-ink border border-border-ink'
-                    : 'text-ink-secondary hover:text-ink-primary'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Comparison Controls (visible when processed output exists) */}
-        {processedUrl && (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowSplit((v) => !v)}
-              aria-pressed={showSplit}
-              className={`inline-flex items-center gap-1.5 rounded-control border border-border-ink px-2.5 py-1 text-[11px] font-semibold tactile-press-sm cursor-pointer ${
-                showSplit ? 'bg-accent text-accent-ink' : 'bg-surface-1 text-ink-primary'
-              }`}
-            >
-              <Columns2 className="h-3 w-3" aria-hidden="true" />
-              Split
-            </button>
-            {showSplit && (
-              <input
-                type="range"
-                min={0}
-                max={100}
-                value={compareSplit}
-                onChange={(e) => setCompareSplit(Number(e.target.value))}
-                aria-label="Before and after split position"
-                className="tactile-range w-24"
-              />
-            )}
-            <span className="hidden sm:inline text-[11px] text-ink-secondary">
-              Hold <kbd className="tabular-mono border border-border-subtle rounded-checkbox px-1">Space</kbd> peek
-            </span>
-          </div>
-        )}
-
-        {/* Zoom Controls */}
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setZoom((z) => Math.max(MIN_ZOOM, Number((z / 1.25).toFixed(3))))}
-            aria-label="Zoom out"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-control border border-border-ink bg-surface-1 text-ink-primary tactile-press-sm cursor-pointer"
-          >
-            <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-          <span className="tabular-mono min-w-12 text-center text-xs font-semibold text-ink-primary">
-            {zoomPercent}%
-          </span>
-          <button
-            type="button"
-            onClick={() => setZoom((z) => Math.min(MAX_ZOOM, Number((z * 1.25).toFixed(3))))}
-            aria-label="Zoom in"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-control border border-border-ink bg-surface-1 text-ink-primary tactile-press-sm cursor-pointer"
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={fitToStage}
-            title="Fit to viewport (0)"
-            className="inline-flex h-7 items-center gap-1 rounded-control border border-border-ink bg-surface-1 px-2.5 text-[11px] font-semibold text-ink-primary tactile-press-sm cursor-pointer"
-          >
-            <Maximize2 className="h-3 w-3" aria-hidden="true" />
-            Fit
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setZoom(1);
-              setPan({ x: 0, y: 0 });
-            }}
-            title="Actual size (1:1)"
-            className="inline-flex h-7 items-center gap-1 rounded-control border border-border-ink bg-surface-1 px-2.5 tabular-mono text-[11px] font-semibold text-ink-primary tactile-press-sm cursor-pointer"
-          >
-            <Square className="h-2.5 w-2.5" aria-hidden="true" />
-            1:1
-          </button>
-        </div>
-      </div>
-
+      <ViewportToolbar
+        canCompare={Boolean(processedUrl) && comparable}
+        showSplit={showSplit} setShowSplit={setShowSplit}
+        compareSplit={compareSplit} setCompareSplit={setCompareSplit}
+        zoom={zoom} setZoom={setZoom} fitToStage={fitToStage}
+        resetPan={() => setPan({ x: 0, y: 0 })}
+      />
       {/* Optical Stage */}
       <div
         ref={stageRef}
-        onWheel={handleWheel}
+        tabIndex={0}
+        aria-label="Image preview. Drag to pan, press 0 to fit, or hold Space to see the original."
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        className={`relative flex flex-1 min-h-[340px] items-center justify-center overflow-hidden select-none cursor-grab active:cursor-grabbing ${stageBgClass}`}
+        className={`relative flex flex-1 min-h-0 items-center justify-center overflow-hidden select-none cursor-grab active:cursor-grabbing ${stageBgClass}`}
       >
         {activeUrl && (
           <div
@@ -283,13 +166,17 @@ export function CanvasViewport() {
               transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
               transformOrigin: 'center center',
             }}
-            className="relative inline-block will-change-transform"
+            className="relative shrink-0 inline-block will-change-transform"
           >
             {/* Base image (Original when split active, otherwise activeUrl) */}
             <img
               src={showSplit && processedUrl ? previewUrl ?? activeUrl : activeUrl}
               alt={name || 'Loaded image preview'}
               draggable={false}
+              style={{
+                width, height, objectFit: 'contain',
+                clipPath: showSplit && displayProcessed ? 'inset(0 ' + (100 - compareSplit) + '% 0 0)' : undefined,
+              }}
               className="block max-w-none pointer-events-none"
             />
 
@@ -312,7 +199,7 @@ export function CanvasViewport() {
           </div>
         )}
 
-        {/* Active View Label + quick Clear Preview button */}
+        {/* Active View Label */}
         {processedUrl && (
           <div className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-control border border-border-ink bg-surface-1 pl-2.5 pr-1.5 py-0.5 text-[11px] font-semibold text-ink-primary">
             <span className="pointer-events-none">
@@ -322,23 +209,16 @@ export function CanvasViewport() {
                   ? `Original | ${processedMeta?.label || 'Processed'}`
                   : processedMeta?.label || 'Processed'}
             </span>
-            <button
-              type="button"
-              onClick={clearProcessedOutput}
-              title="Clear processed preview"
-              aria-label="Clear processed preview"
-              className="inline-flex h-4 w-4 items-center justify-center rounded-control hover:bg-surface-2 text-ink-secondary hover:text-ink-primary cursor-pointer"
-            >
-              <X className="h-3 w-3" aria-hidden="true" />
-            </button>
+
           </div>
         )}
 
         {/* Loading Pill */}
         {isLoading && (
-          <div className="pointer-events-none absolute top-3 right-3 inline-flex items-center gap-2 rounded-control border border-border-ink bg-accent px-3 py-1 text-xs font-semibold text-accent-ink">
+          <div className="absolute top-3 right-3 inline-flex items-center gap-2 rounded-control border border-border-ink bg-accent px-3 py-1 text-xs font-semibold text-accent-ink">
             <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
             <span>{loadingLabel || 'Processing…'}</span>
+            <button className="p-2 underline" onClick={cancel}>Cancel</button>
           </div>
         )}
       </div>

@@ -1,14 +1,14 @@
-import type { VaultInspectHeaderResult } from '../types/vault';
+import { VJ_SIGNATURE, type VaultInspectHeaderResult } from '../types/vault';
 import {
   THEME_STORAGE_KEY, readImageDimensionsFromUrl, readInitialTab, readInitialTheme,
   revokeUrl, syncTabQueryParam, syncThemeAttribute,
 } from './workspaceBrowser';
 import { create } from 'zustand';
-import type { ImageDimensions, RawPixelBuffer } from '../types/image';
+import type { ActiveTab, ImageDimensions, RawPixelBuffer } from '../types/image';
 import type { InspectResponse } from '../workers/image.worker';
 import { imageEngine, terminateImageWorker } from '../workers/workerClient';
 
-export type WorkspaceTab = 'inspector' | 'sanitizer' | 'forensics' | 'watermark' | 'convert' | 'vault';
+export type WorkspaceTab = ActiveTab;
 export type ThemeMode = 'light' | 'dark';
 export type StageBackdrop = 'dark' | 'paper' | 'checker';
 
@@ -33,6 +33,23 @@ export interface ToastMessage {
 let toastSeq = 1;
 let loadGeneration = 0;
 let readGeneration = 0;
+let unlockGeneration = 0;
+
+export function cancelUnlock() {
+  ++unlockGeneration;
+}
+
+export function beginUnlock() {
+  const ticket = ++unlockGeneration;
+  return () => ticket === unlockGeneration;
+}
+
+export function beginFileLaunch() {
+  cancelUnlock();
+  const ticket = ++readGeneration;
+  return () => ticket === readGeneration;
+}
+
 let decoding: Promise<RawPixelBuffer> | undefined;
 
 interface WorkspaceState {
@@ -112,6 +129,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   toast: null,
 
   async loadImageFile(file: File): Promise<void> {
+    cancelUnlock();
     const ticket = ++readGeneration;
     try {
       set({ isLoading: true, loadingLabel: 'Reading file locally…', error: null });
@@ -121,8 +139,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const png = signature(buffer) === 0x89504e47;
       const trailer = png ? await imageEngine.extractVjFromPolyglotPng(buffer) : null;
       if (ticket !== readGeneration) return;
-      const bytes = trailer && signature(trailer) === 0x564a3031 ? trailer : buffer;
-      if (/\.vj(\.png)?$/i.test(file.name) || signature(bytes) === 0x564a3031) {
+      const bytes = trailer && signature(trailer) === VJ_SIGNATURE ? trailer : buffer;
+      if (/\.vj(\.png)?$/i.test(file.name) || signature(bytes) === VJ_SIGNATURE) {
         const info = await imageEngine.inspectVjHeader(bytes);
         if (ticket !== readGeneration) return;
         get().clearImage();
@@ -146,6 +164,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
 
   async loadImageBuffer(buffer: ArrayBuffer, name: string, mimeType: string, decrypted = false): Promise<void> {
+    cancelUnlock();
     ++readGeneration;
     decoding = undefined;
     if (get().originalBuffer) terminateImageWorker();
@@ -213,6 +232,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
 
   clearImage(): void {
+    cancelUnlock();
     ++readGeneration;
     ++loadGeneration;
     decoding = undefined;
@@ -243,6 +263,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   setActiveTab(tab: WorkspaceTab): void {
     syncTabQueryParam(tab);
     if (tab === get().activeTab) return;
+    cancelUnlock();
     const { inspectResult, isLoading } = get();
     if ((inspectResult || get().vault) && isLoading) {
       ++readGeneration;
@@ -335,6 +356,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
 
   resetWorker(): void {
+    cancelUnlock();
     ++readGeneration;
     ++loadGeneration;
     decoding = undefined;

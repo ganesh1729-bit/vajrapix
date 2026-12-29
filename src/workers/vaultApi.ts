@@ -41,7 +41,12 @@ export const vaultApi = {
   },
   async generateKeys() {
     const keys = await exportX25519KeyPair(await generateX25519KeyPair());
-    return { publicKey: toBase64Url(new Uint8Array(keys.publicKey)), privateKey: toBase64Url(new Uint8Array(keys.privateKey)) };
+    const raw = new Uint8Array(keys.privateKey);
+    try {
+      return { publicKey: toBase64Url(new Uint8Array(keys.publicKey)), privateKey: toBase64Url(raw) };
+    } finally {
+      raw.fill(0);
+    }
   },
   recipientBytes(value: string) {
     const bytes = fromBase64Url(value);
@@ -49,10 +54,14 @@ export const vaultApi = {
     return bytes.buffer;
   },
   async privateKey(value: string) {
+    let raw: Uint8Array<ArrayBuffer> | undefined;
     try {
-      return await crypto.subtle.importKey('pkcs8', fromBase64Url(value), 'X25519', false, ['deriveBits']);
+      raw = fromBase64Url(value);
+      return await crypto.subtle.importKey('pkcs8', raw, 'X25519', false, ['deriveBits']);
     } catch {
       throw new Error('Enter a PKCS#8 X25519 private key in base64url.');
+    } finally {
+      raw?.fill(0);
     }
   },
 };

@@ -70,7 +70,7 @@ describe('offline viewer', () => {
     expect((await open(password)).data).toEqual(png);
   });
 
-  it('unwraps a VJ01 password slot and authenticates the header offline', async () => {
+  it('unwraps a VJIM password slot and authenticates the header offline', async () => {
     const salt = random(16);
     const wrapIv = random(12);
     const iv = random(12);
@@ -85,7 +85,7 @@ describe('offline viewer', () => {
       wrapIv: Buffer.from(wrapIv).toString('base64url'), wrappedDek: Buffer.from(wrapped).toString('base64url'),
     };
     const header = Buffer.from(JSON.stringify({ slots: [slot] }));
-    const aad = Buffer.concat([Buffer.from('VJ01'), Buffer.from([1, 1, 0, 0]), header]);
+    const aad = Buffer.concat([Buffer.from('VJIM'), Buffer.from([1, 1, 0, 0]), header]);
     aad.writeUInt16BE(header.length, 6);
     const metadata = Buffer.from(JSON.stringify({ mimeType: 'image/png' }));
     const plain = Buffer.concat([Buffer.alloc(4), metadata, png]);
@@ -97,6 +97,21 @@ describe('offline viewer', () => {
     vault[5] = 3;
     await expect(reader(createSelfDecryptingHtml(vault))(password)).rejects.toThrow();
   });
+});
+
+it.each([
+  ['a'.repeat(128), /127 UTF-8 bytes/],
+  ['é'.repeat(64), /127 UTF-8 bytes/],
+  ['Ⅷ'.repeat(32), /127 UTF-8 bytes/],
+  ['private🔒', /Remove emoji/],
+  ['abcא', /Remove emoji/],
+] as const)('rejects incompatible PDF password %s', async (password, message) => {
+  for (const field of ['userPassword', 'ownerPassword']) {
+    await expect(createEncryptedPdf({
+      imageBytes: png.buffer, mimeType: 'image/png', pageFit: 'contain',
+      userPassword: 'user', ownerPassword: 'owner', [field]: password,
+    })).rejects.toThrow(message);
+  }
 });
 
 it.each(['contain', 'cover', 'actual-size'] as const)('exports a single AES-256 PDF (%s)', async pageFit => {

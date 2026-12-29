@@ -2,7 +2,11 @@ import type { ImageDimensions } from './image';
 
 // ASCII magic | u8 version | u8 flags | u16 BE header length | UTF-8 JSON
 // | payload IV | ciphertext | GCM tag. Authenticate prefix + JSON as AAD.
-export const VJ_MAGIC = 'VJ01';
+export const VJ_MAGIC = 'VJIM';
+export const VJ_SIGNATURE = new DataView(new TextEncoder().encode(VJ_MAGIC).buffer).getUint32(0);
+export const HTML_IMAGE_TYPES: readonly string[] = [
+  'image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif', 'image/bmp',
+];
 export const VJ_VERSION = 1;
 export const VJ_PREFIX_BYTES = 8;
 export const VJ_MAX_HEADER_BYTES = 0xffff;
@@ -86,10 +90,12 @@ export interface VaultPayload extends VaultImageMetadata {
   imageBytes: ArrayBuffer;
 }
 
+export type PrfOutput = ArrayBuffer | Uint8Array<ArrayBuffer>;
+
 /** WebAuthn ceremony runs on the main thread. Never serialize the PRF output. */
 export type VaultLockKey =
   | { type: 'passphrase'; passphrase: string; params: Argon2idParams }
-  | { type: 'webauthn-prf'; credentialId: Base64Url; salt: Base64Url; prfOutput: ArrayBuffer }
+  | { type: 'webauthn-prf'; credentialId: Base64Url; salt: Base64Url; prfOutput: PrfOutput }
   | { type: 'x25519'; recipientPublicKey: ArrayBuffer };
 
 export interface VaultLockOptions {
@@ -104,7 +110,7 @@ export interface VaultLockResult {
 
 export type VaultUnlockKey =
   | { type: 'passphrase'; passphrase: string }
-  | { type: 'webauthn-prf'; credentialId: Base64Url; prfOutput: ArrayBuffer }
+  | { type: 'webauthn-prf'; credentialId: Base64Url; prfOutput: PrfOutput }
   | { type: 'x25519'; recipientFingerprint: Base64Url; privateKey: CryptoKey };
 
 export interface VaultUnlockOptions {

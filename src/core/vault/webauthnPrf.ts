@@ -35,7 +35,12 @@ export async function derivePrfKey(credentialId: string, salt: string): Promise<
   const result = credential.getClientExtensionResults().prf?.results?.first;
   if (!result || result.byteLength !== 32) throw new Error('This passkey cannot provide PRF. Try a passphrase.');
   if (result instanceof ArrayBuffer) return result;
-  return new Uint8Array(result.buffer, result.byteOffset, result.byteLength).slice().buffer;
+  const bytes = new Uint8Array(result.buffer, result.byteOffset, result.byteLength);
+  try {
+    return bytes.slice().buffer;
+  } finally {
+    bytes.fill(0);
+  }
 }
 
 export async function registerPasskeyForVault(name = 'Vajrapix Vault') {

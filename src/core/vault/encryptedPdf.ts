@@ -1,9 +1,12 @@
+import { PDF_CHARACTER_ERROR, pdfPasswordError } from '../../utils/pdfPassword';
 import { PDF_AES256_VERSION, type EncryptedPdfOptions } from '../../types/vault';
 
 export async function createEncryptedPdf({
   imageBytes, mimeType, userPassword, ownerPassword, pageFit,
 }: EncryptedPdfOptions): Promise<Uint8Array> {
   if (!userPassword || !ownerPassword) throw new Error('Enter both PDF passwords.');
+  const error = pdfPasswordError(userPassword) ?? pdfPasswordError(ownerPassword);
+  if (error) throw new Error(error);
   const bytes = new Uint8Array(imageBytes);
   const png = bytes[0] === 137 && bytes[1] === 80;
   const jpeg = bytes[0] === 255 && bytes[1] === 216;
@@ -11,13 +14,20 @@ export async function createEncryptedPdf({
 
   const { default: PDFDocument } = await import('pdfkit');
   // PDFKit supports null to skip loading Helvetica. Its declarations omit null and openImage.
-  const doc = new PDFDocument({
-    autoFirstPage: false,
-    font: null as unknown as string,
-    pdfVersion: PDF_AES256_VERSION,
-    userPassword,
-    ownerPassword,
-  }) as PDFKit.PDFDocument & { openImage(src: ArrayBuffer): { width: number; height: number } };
+  let doc: PDFKit.PDFDocument & { openImage(src: ArrayBuffer): { width: number; height: number } };
+  try {
+    doc = new PDFDocument({
+      autoFirstPage: false,
+      font: null as unknown as string,
+      pdfVersion: PDF_AES256_VERSION,
+      userPassword,
+      ownerPassword,
+    }) as typeof doc;
+  } catch (cause) {
+    // PDFKit also checks Unicode 3.2 assignments and bidirectional text rules.
+    if (cause instanceof Error && /rfc4013|rfc3454/i.test(cause.message)) throw new Error(PDF_CHARACTER_ERROR);
+    throw cause;
+  }
 
   return new Promise((resolve, reject) => {
     const chunks: Uint8Array[] = [];

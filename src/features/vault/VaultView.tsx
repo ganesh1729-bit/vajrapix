@@ -1,46 +1,21 @@
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { Lock, Unlock } from 'lucide-react';
-import { useWorkspaceStore } from '../../store/useWorkspaceStore';
-import { derivePrfKey, imageEngine } from '../../workers/workerClient';
-import type { VaultUnlockKey } from '../../types/vault';
+import { cancelUnlock, useWorkspaceStore } from '../../store/useWorkspaceStore';
+import { unlockVault } from './unlock';
 import { LockPanel } from './LockPanel';
 import { button, describe, field, primary, Secret, terminal } from './common';
 
 function OpenPanel() {
-  const { vault, name, setError, setLoading, isLoading, loadImageBuffer } = useWorkspaceStore();
+  const { vault, name, setError, isLoading } = useWorkspaceStore();
   const [index, select] = useState(0);
   const [secret, change] = useState('');
   if (!vault) return null;
-  const { info, bytes } = vault;
+  const { info } = vault;
   const slots = info.header.slots;
   const slot = slots[index] ?? slots[0];
-  async function open() {
-    setError(null);
-    setLoading(true, 'Authenticating vault…');
-    let key: VaultUnlockKey | undefined;
-    try {
-      if (slot.type === 'webauthn-prf') {
-        key = { type: slot.type, credentialId: slot.credentialId,
-          prfOutput: await derivePrfKey(slot.credentialId, slot.salt) };
-      } else if (slot.type === 'x25519') {
-        key = { type: slot.type, recipientFingerprint: slot.recipientFingerprint,
-          privateKey: await imageEngine.privateKey(secret.trim()) };
-      } else key = { type: slot.type, passphrase: secret };
-      const { payload } = await imageEngine.unlockFromVj({ vaultBytes: bytes, key });
-      if (useWorkspaceStore.getState().vault !== vault) return;
-      await loadImageBuffer(payload.imageBytes, payload.originalFilename, payload.mimeType, true);
-    } catch (err) {
-      if (useWorkspaceStore.getState().vault !== vault) return;
-      setLoading(false);
-      setError(err instanceof Error ? err.name === 'WrongCredentialsError'
-        ? 'Wrong credentials or damaged key slot. Check your key and try again.' : err.message : 'Unlock failed.');
-    } finally {
-      if (key?.type === 'webauthn-prf') new Uint8Array(key.prfOutput).fill(0);
-    }
-  }
-  return <form className="space-y-4" onSubmit={e => { e.preventDefault(); void open(); }}>
+  return <form className="space-y-4" onSubmit={e => { e.preventDefault(); void unlockVault(index, secret); }}>
     <div className={terminal}>
-      <div className="text-signal">[VJ01] ENCRYPTED VAULT DETECTED</div>
+      <div className="text-signal">[VJIM] ENCRYPTED VAULT DETECTED</div>
       <div>{name} · version {info.version}</div>
       {describe(info.header)}
       <div>AAD integrity · pending authentication</div>
@@ -59,6 +34,7 @@ function OpenPanel() {
 }
 
 export function VaultView() {
+  useLayoutEffect(() => cancelUnlock, []);
   const { originalBuffer, decrypted, vault, previewUrl, error, isLoading, name,
     clearImage, loadImageFile, setActiveTab, setError, resetWorker } = useWorkspaceStore();
   const [unlock, mode] = useState(Boolean(decrypted || !originalBuffer));
@@ -77,7 +53,7 @@ export function VaultView() {
     {!previewUrl && error && <p role="alert" className="text-danger">{error}</p>}
     {unlock && vault && <OpenPanel />}
     {unlock && opened && <>
-      <div className={terminal + ' text-signal'}>[VJ01] OPEN · AAD integrity verified</div>
+      <div className={terminal + ' text-signal'}>[VJIM] OPEN · AAD integrity verified</div>
       <a className={primary + ' inline-block'} download={name} href={previewUrl}>Download Decrypted Image</a>
       <button className={button} onClick={() => setActiveTab('inspector')}>Inspect / Edit in Studio</button>
     </>}

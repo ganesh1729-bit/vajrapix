@@ -3,7 +3,8 @@ import { FileCode, FileLock2, Image, Vault } from 'lucide-react';
 import { imageEngine, isPrfSupported } from '../../workers/workerClient';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { button, describe, download, field, primary, Secret, terminal } from './common';
-import { seal, type Format, type Output } from './seal';
+import { pdfPasswordError } from '../../utils/pdfPassword';
+import { htmlExportError, seal, type Format, type Output } from './seal';
 
 const cards = [
   ['vj', 'Vault', 'Native container', Vault],
@@ -43,10 +44,13 @@ export function LockPanel() {
   const [clean, sanitize] = useState(true);
   const [cover, setCover] = useState<File>();
   const [result, finish] = useState<Output>();
-  const { setLoading, setError, isLoading, originalBuffer } = useWorkspaceStore();
+  const { setLoading, setError, isLoading, originalBuffer, mimeType } = useWorkspaceStore();
+  const validationError = format === 'pdf' && password
+    ? pdfPasswordError(password) : htmlExportError(format, clean, mimeType);
   const native = format === 'vj' || format === 'vj.png';
   useEffect(() => { void isPrfSupported().then(support, () => support(false)); }, []);
   async function lock() {
+    if (validationError) return;
     setError(null);
     setLoading(true, 'Sealing locally…');
     try {
@@ -102,11 +106,12 @@ export function LockPanel() {
       </div>}
       <label className="flex items-center gap-2"><input type="checkbox" checked={clean}
         onChange={e => sanitize(e.target.checked)} />Sanitize pixels before locking</label>
-      <button className={primary + ' w-full'} disabled={!password || isLoading}>{isLoading ? 'Sealing…' : 'Lock image'}</button>
+      {validationError && <p role="alert" className="text-xs text-danger">{validationError}</p>}
+      <button className={primary + ' w-full'} disabled={!password || !!validationError || isLoading}>{isLoading ? 'Sealing…' : 'Lock image'}</button>
     </fieldset>
     {result && <div className="mt-4 space-y-3" role="status">
       <div className={terminal}>
-        <div className="text-signal">{result.header ? '[VJ01]' : '[PDF] AES-256 · password'} SEALED</div>
+        <div className="text-signal">{result.header ? '[VJIM]' : '[PDF] AES-256 · password'} SEALED</div>
         {result.header && describe(result.header)}
         <div>Sanitized · {result.sanitized ? 'yes' : 'no'}</div>
         <div>{result.file.name} · {result.file.size.toLocaleString()} bytes</div>

@@ -1,13 +1,21 @@
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { imageEngine as engine, ARGON2_PRESETS, registerPasskeyForVault } from '../../workers/workerClient';
-import type { VaultLockKey, VaultHeader } from '../../types/vault';
+import { HTML_IMAGE_TYPES, type VaultLockKey, type VaultHeader } from '../../types/vault';
 
 export interface Output { file: File; header?: VaultHeader; sanitized: boolean }
 export type Format = 'vj' | 'vj.png' | 'html' | 'pdf';
+export function htmlExportError(format: Format, sanitized: boolean, mimeType: string) {
+  return format === 'html' && !sanitized && !HTML_IMAGE_TYPES.includes(mimeType)
+    ? 'The HTML viewer cannot display this format. Enable “Sanitize pixels before locking” to convert it to PNG.'
+    : null;
+}
+
 export async function seal(format: Format, passphrase: string, preset: keyof typeof ARGON2_PRESETS,
   biometric: boolean, recipient: string, sanitized: boolean, cover?: File): Promise<Output> {
   const { originalBuffer, dimensions, mimeType, name } = useWorkspaceStore.getState();
   if (!originalBuffer || !dimensions) throw new Error('Load an image first.');
+  const error = htmlExportError(format, sanitized, mimeType);
+  if (error) throw new Error(error);
   const native = format === 'vj' || format === 'vj.png';
   const passkey = native && biometric ? await registerPasskeyForVault() : undefined;
   try {

@@ -1,4 +1,4 @@
-import { VJ_DEK_BYTES, VJ_IV_BYTES, type X25519Slot } from '../../types/vault';
+import { VJ_MAGIC, VJ_DEK_BYTES, VJ_IV_BYTES, type X25519Slot } from '../../types/vault';
 
 export function toBase64Url(bytes: Uint8Array): string {
   return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
@@ -7,7 +7,10 @@ export function toBase64Url(bytes: Uint8Array): string {
 export function fromBase64Url(value: string): Uint8Array<ArrayBuffer> {
   if (!value || !/^[A-Za-z0-9_-]+$/.test(value)) throw new Error('Invalid base64url.');
   const bytes = Uint8Array.from(atob(value.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
-  if (toBase64Url(bytes) !== value) throw new Error('Noncanonical base64url.');
+  if (toBase64Url(bytes) !== value) {
+    bytes.fill(0);
+    throw new Error('Noncanonical base64url.');
+  }
   return bytes;
 }
 
@@ -34,9 +37,13 @@ export function importX25519PublicKey(raw: ArrayBuffer) {
 }
 
 export async function importX25519KeyPair(keys: { publicKey: ArrayBuffer; privateKey: ArrayBuffer }): Promise<CryptoKeyPair> {
-  const publicKey = await importX25519PublicKey(keys.publicKey);
-  const privateKey = await crypto.subtle.importKey('pkcs8', keys.privateKey, 'X25519', false, ['deriveBits']);
-  return { publicKey, privateKey };
+  try {
+    const publicKey = await importX25519PublicKey(keys.publicKey);
+    const privateKey = await crypto.subtle.importKey('pkcs8', keys.privateKey, 'X25519', false, ['deriveBits']);
+    return { publicKey, privateKey };
+  } finally {
+    new Uint8Array(keys.privateKey).fill(0);
+  }
 }
 
 export async function recipientFingerprint(publicKey: ArrayBuffer) {
@@ -50,7 +57,7 @@ async function deriveWrappingKey(privateKey: CryptoKey, peer: ArrayBuffer, finge
     const material = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey']);
     return await crypto.subtle.deriveKey({
       name: 'HKDF', hash: 'SHA-256', salt: fromBase64Url(fingerprint),
-      info: new TextEncoder().encode('VJ01/X25519/DEK'),
+      info: new TextEncoder().encode(VJ_MAGIC + '/X25519/DEK'),
     }, material, { name: 'AES-GCM', length: VJ_DEK_BYTES * 8 }, false, ['encrypt', 'decrypt']);
   } finally {
     secret.fill(0);

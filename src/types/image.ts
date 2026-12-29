@@ -1,4 +1,4 @@
-export type ActiveTab = 'inspector' | 'sanitizer' | 'forensics' | 'watermark' | 'vault';
+export type ActiveTab = 'inspector' | 'sanitizer' | 'forensics' | 'watermark' | 'convert' | 'vault';
 
 export type ExportFormat = 'image/png' | 'image/jpeg' | 'image/webp';
 

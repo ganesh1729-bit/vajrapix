@@ -1,7 +1,7 @@
 import {
   VJ_MAGIC, VJ_VERSION, VJ_FLAGS, VJ_PREFIX_BYTES, VJ_MAX_HEADER_BYTES, VJ_IV_BYTES,
   VJ_TAG_BYTES, VJ_DEK_BYTES, VJ_SALT_BYTES, VJ_PRF_SALT_BYTES,
-  type VaultHeader, type VaultInspectHeaderResult, type VaultKeySlot, type VaultLockKey,
+  type PrfOutput, type VaultHeader, type VaultInspectHeaderResult, type VaultKeySlot, type VaultLockKey,
   type VaultLockOptions, type VaultLockResult, type VaultUnlockKey, type VaultUnlockOptions,
   type VaultUnlockResult, type VaultImageMetadata, type VaultPayload,
 } from '../../types/vault';
@@ -87,16 +87,33 @@ export function inspectVjHeader(bytes: ArrayBuffer | Uint8Array): VaultInspectHe
   }
 }
 
-function aes(raw: ArrayBuffer) {
+function aes(raw: ArrayBuffer | Uint8Array<ArrayBuffer>) {
   check(raw.byteLength === VJ_DEK_BYTES);
   return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+}
+
+// Comlink gives the worker its own copy. Consume it even if import fails.
+function wipeBytes(raw: PrfOutput) {
+  (raw instanceof Uint8Array ? raw : new Uint8Array(raw)).fill(0);
+}
+
+function wipePrf(key: VaultLockKey | VaultUnlockKey) {
+  if (key.type === 'webauthn-prf') wipeBytes(key.prfOutput);
+}
+
+async function importPrf(raw: PrfOutput) {
+  try {
+    return await aes(raw);
+  } finally {
+    wipeBytes(raw);
+  }
 }
 
 async function makeSlot(key: VaultLockKey, dek: Uint8Array<ArrayBuffer>): Promise<VaultKeySlot> {
   if (key.type === 'x25519') return wrapX25519Dek(key.recipientPublicKey, dek);
   if (key.type === 'webauthn-prf') {
     const { type, credentialId, salt } = key;
-    return { type, credentialId, salt, ...await wrapDek(await aes(key.prfOutput), dek) };
+    return { type, credentialId, salt, ...await wrapDek(await importPrf(key.prfOutput), dek) };
   }
   const salt = random(VJ_SALT_BYTES);
   const { memorySize, iterations, parallelism, hashLength } = key.params;
@@ -106,6 +123,7 @@ async function makeSlot(key: VaultLockKey, dek: Uint8Array<ArrayBuffer>): Promis
 }
 
 async function recoverKey(header: VaultHeader, key: VaultUnlockKey) {
+  let prfKey: CryptoKey | undefined;
   for (const slot of header.slots) {
     let raw: Uint8Array<ArrayBuffer> | undefined;
     try {
@@ -113,7 +131,8 @@ async function recoverKey(header: VaultHeader, key: VaultUnlockKey) {
         raw = await unwrapDek(await derivePassphraseKey(key.passphrase, fromBase64Url(slot.salt), slot.params), slot);
       } else if (slot.type === 'webauthn-prf' && key.type === slot.type &&
         slot.credentialId === key.credentialId && key.prfOutput.byteLength === VJ_DEK_BYTES) {
-        raw = await unwrapDek(await aes(key.prfOutput), slot);
+        prfKey ??= await importPrf(key.prfOutput);
+        raw = await unwrapDek(prfKey, slot);
       } else if (slot.type === 'x25519' && key.type === slot.type &&
         slot.recipientFingerprint === key.recipientFingerprint) {
         raw = await unwrapX25519Dek(key.privateKey, slot);
@@ -163,8 +182,9 @@ function decodePayload(bytes: ArrayBuffer): VaultPayload {
 
 export async function lockToVj({ payload, keys }: VaultLockOptions): Promise<VaultLockResult> {
   check(keys.length > 0);
-  const raw = random(VJ_DEK_BYTES);
+  const raw = new Uint8Array(VJ_DEK_BYTES);
   try {
+    crypto.getRandomValues(raw);
     const slots: [VaultKeySlot, ...VaultKeySlot[]] = [await makeSlot(keys[0], raw)];
     for (const key of keys.slice(1)) slots.push(await makeSlot(key, raw));
     const header = { slots };
@@ -191,14 +211,22 @@ export async function lockToVj({ payload, keys }: VaultLockOptions): Promise<Vau
     }
   } finally {
     raw.fill(0);
+    keys.forEach(wipePrf); // A preceding slot may have failed before import.
   }
 }
 
 export async function unlockFromVj({ vaultBytes, key }: VaultUnlockOptions): Promise<VaultUnlockResult> {
-  const { header, ciphertextOffset, iv } = inspectVjHeader(vaultBytes);
-  // Preserve the exact on-disk JSON bytes, including whitespace and key order.
+  let info: VaultInspectHeaderResult;
+  let dek: CryptoKey;
+  try {
+    info = inspectVjHeader(vaultBytes);
+    dek = await recoverKey(info.header, key);
+  } finally {
+    wipePrf(key); // Also covers malformed headers and missing slots.
+  }
+  const { ciphertextOffset, iv } = info;
+  // Authenticate the exact on-disk JSON, including whitespace and key order.
   const additionalData = vaultBytes.slice(0, ciphertextOffset - VJ_IV_BYTES);
-  const dek = await recoverKey(header, key);
   let plaintext: ArrayBuffer;
   try {
     plaintext = await crypto.subtle.decrypt(

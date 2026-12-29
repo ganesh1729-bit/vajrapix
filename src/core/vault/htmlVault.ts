@@ -1,10 +1,10 @@
 /// <reference types="vite/client" />
 import argonSource from 'hash-wasm/dist/argon2.umd.min.js?raw';
-import type { HtmlVaultOptions } from '../../types/vault';
+import { HTML_IMAGE_TYPES, VJ_SIGNATURE, VJ_VERSION, type HtmlVaultOptions } from '../../types/vault';
 
 interface ViewerOptions {
   title?: string;
-  /** For a raw AES-GCM ciphertext with appended tag. Omit for a complete VJ01 vault. */
+  /** For a raw AES-GCM ciphertext with appended tag. Omit for a complete VJIM vault. */
   pbkdf2?: {
     salt: Uint8Array;
     iv: Uint8Array;
@@ -94,7 +94,7 @@ async function openImage(bytes, password) {
   }
 
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
-  if (view.getUint32(0) !== 0x564a3031 || bytes[4] !== 1) throw Error();
+  if (view.getUint32(0) !== ${VJ_SIGNATURE} || bytes[4] !== ${VJ_VERSION}) throw Error();
   const end = 8 + view.getUint16(6);
   const header = json(bytes.subarray(8, end));
   let budget = 2 * 262144 * 6;
@@ -142,7 +142,7 @@ get('form').onsubmit = async event => {
   try {
     const {mimeType, data} = await openImage(decode(get('#payload').textContent), password);
     try {
-      if (!/^image\/(png|jpeg|webp|gif|avif|bmp)$/.test(mimeType) || !data.length) throw Error();
+      if (!${JSON.stringify(HTML_IMAGE_TYPES)}.includes(mimeType) || !data.length) throw Error();
       url = URL.createObjectURL(new Blob([data], {type:mimeType}));
     } finally { new Uint8Array(data.buffer).fill(0); }
     get('img').src = get('a').href = url;

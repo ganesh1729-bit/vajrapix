@@ -26,9 +26,10 @@ function flip(buffer: ArrayBuffer, offset: number) {
   return bytes.buffer;
 }
 
-describe('VJ01', () => {
+describe('VJIM', () => {
   it('round trips a password and hides the metadata and key material', async () => {
     const { vaultBytes, header } = await lockToVj({ payload, keys: [password] });
+    expect([...new Uint8Array(vaultBytes, 0, 5)]).toEqual([0x56, 0x4a, 0x49, 0x4d, 1]);
     expect(inspectVjHeader(vaultBytes)).toMatchObject({ magic: VJ_MAGIC, flags: 1, header });
     const text = new TextDecoder().decode(vaultBytes);
     expect(text).not.toContain(payload.originalFilename);
@@ -39,10 +40,10 @@ describe('VJ01', () => {
   });
 
   it('opens one payload through either slot and authenticates even an unused slot', async () => {
-    const { vaultBytes, header } = await lockToVj({ payload, keys: [password, prf] });
+    const { vaultBytes, header } = await lockToVj({ payload, keys: [password, structuredClone(prf)] });
     expect(inspectVjHeader(vaultBytes).flags).toBe(VJ_FLAGS.passphrase | VJ_FLAGS['webauthn-prf']);
     expect(JSON.stringify(header)).not.toContain('prfOutput');
-    for (const key of [prf, password]) expect((await unlockFromVj({ vaultBytes, key })).payload).toEqual(payload);
+    for (const key of [structuredClone(prf), password]) expect((await unlockFromVj({ vaultBytes, key })).payload).toEqual(payload);
     const offset = new TextDecoder().decode(vaultBytes).indexOf('"credentialId":"AAAA"') + '"credentialId":"'.length;
     const edited = vaultBytes.slice(0);
     new Uint8Array(edited)[offset] = 67; // A -> C, valid base64url, one bit changed
@@ -66,14 +67,34 @@ describe('VJ01', () => {
       .rejects.toThrow('Unsupported');
   });
 
+  it('wipes worker PRF copies on lock, unlock, import failure and invalid headers', async () => {
+    const lock = structuredClone(prf);
+    const { vaultBytes } = await lockToVj({ payload, keys: [lock] });
+    expect(lock.prfOutput).toEqual(new ArrayBuffer(32));
+    const key = { ...prf, prfOutput: new Uint8Array(prf.prfOutput.slice(0)) };
+    expect((await unlockFromVj({ vaultBytes, key })).payload).toEqual(payload);
+    expect(key.prfOutput).toEqual(new Uint8Array(32));
+    const invalid = structuredClone(prf);
+    await expect(unlockFromVj({ vaultBytes: new ArrayBuffer(0), key: invalid })).rejects.toThrow();
+    expect(invalid.prfOutput).toEqual(new ArrayBuffer(32));
+    const failed = structuredClone(prf);
+    const spy = vi.spyOn(crypto.subtle, 'importKey').mockRejectedValueOnce(new Error('import failed'));
+    try {
+      await expect(lockToVj({ payload, keys: [failed] })).rejects.toThrow('import failed');
+      expect(failed.prfOutput).toEqual(new ArrayBuffer(32));
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('uses fresh IVs and detects changes to IV, ciphertext, and tag', async () => {
-    const { vaultBytes, header } = await lockToVj({ payload, keys: [prf] });
-    const second = await lockToVj({ payload, keys: [prf] });
+    const { vaultBytes, header } = await lockToVj({ payload, keys: [structuredClone(prf)] });
+    const second = await lockToVj({ payload, keys: [structuredClone(prf)] });
     const { iv, ciphertextOffset } = inspectVjHeader(vaultBytes);
     expect(iv).not.toEqual(inspectVjHeader(second.vaultBytes).iv);
     expect(header.slots[0].wrapIv).not.toEqual(second.header.slots[0].wrapIv);
     for (const index of [ciphertextOffset - 1, ciphertextOffset, vaultBytes.byteLength - 1]) {
-      await expect(unlockFromVj({ vaultBytes: flip(vaultBytes, index), key: prf }))
+      await expect(unlockFromVj({ vaultBytes: flip(vaultBytes, index), key: structuredClone(prf) }))
         .rejects.toBeInstanceOf(TamperedPayloadError);
     }
   });
@@ -85,7 +106,7 @@ describe('VJ01', () => {
     }
     const exported = await exportX25519KeyPair(await generateX25519KeyPair());
     const pair = await importX25519KeyPair(exported);
-    new Uint8Array(exported.privateKey).fill(0);
+    expect(new Uint8Array(exported.privateKey).every(byte => byte === 0)).toBe(true);
     const fingerprint = await recipientFingerprint(exported.publicKey);
     const { vaultBytes } = await lockToVj({
       payload, keys: [{ type: 'x25519', recipientPublicKey: exported.publicKey }],

@@ -3,6 +3,10 @@ import { useEffect, useRef, useState } from 'react';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { isSupportedImageFile } from '../../utils/format';
 
+function acceptsFile(file: File) {
+  return /\.vj(\.png)?$/i.test(file.name) || isSupportedImageFile(file);
+}
+
 interface DropzoneProps {
   triggerRef?: React.Ref<HTMLButtonElement>;
   className?: string;
@@ -48,8 +52,8 @@ export function GlobalDropOverlay() {
 
       const file = e.dataTransfer?.files?.[0];
       if (!file) return;
-      if (!isSupportedImageFile(file)) {
-        setError('Unsupported file type. Drop a PNG, JPEG, WebP, GIF, or BMP image.');
+      if (!acceptsFile(file)) {
+        setError('Unsupported file type. Drop a PNG, JPEG, WebP, GIF, BMP image, or .vj vault.');
         return;
       }
       void loadImageFile(file);
@@ -136,8 +140,8 @@ export function Dropzone({ className = '', children, triggerRef }: DropzoneProps
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (!isSupportedImageFile(file)) {
-      setError('Unsupported file type. Select a PNG, JPEG, WebP, GIF, or BMP image.');
+    if (!acceptsFile(file)) {
+      setError('Unsupported file type. Select a PNG, JPEG, WebP, GIF, BMP image, or .vj vault.');
       return;
     }
     void loadImageFile(file);
@@ -146,7 +150,7 @@ export function Dropzone({ className = '', children, triggerRef }: DropzoneProps
   return (
     <>
       <input ref={inputRef} type="file" hidden
-        accept="image/png,image/jpeg,image/webp,image/gif,image/bmp"
+        accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,.vj"
         onChange={handleChange} />
       <button ref={triggerRef} type="button" onClick={() => inputRef.current?.click()}
         className={`min-h-10 items-center justify-center rounded-control border border-border-ink px-4 py-2 text-sm font-semibold ${className}`}>

@@ -18,6 +18,8 @@ Vajrapix combines everyday image utility with deep privacy forensics and applied
 ## 2. Non-Negotiable Privacy & Security Rules
 1. **ZERO Network Uploads:** Never add `fetch()`, `XMLHttpRequest`, `WebSocket`, analytics, telemetry, or external API calls that transmit user images, filenames, metadata, passphrases, or forensic outputs.
 2. **Strict CSP Preservation:** Do NOT weaken the `Content-Security-Policy` meta tag in `index.html`. External image/font/script CDNs are forbidden.
+   The CSP in `index.html` permits `'wasm-unsafe-eval'` so bundled `hash-wasm` can compile Argon2id locally.
+   Keep `connect-src 'none'` to block outgoing connections and preserve the zero-upload guarantee.
 3. **Client-Side Proof:** The UI must uphold and reflect the zero-upload guarantee (e.g., an honest `"0 Bytes Uploaded · Local Only"` indicator in the header).
 4. **Memory Hygiene:** Always call `URL.revokeObjectURL()` whenever replacing, clearing, or unmounting image preview URLs to prevent browser RAM leaks on 12MP–48MP photos.
 5. **No Custom Crypto Primitives:** Only use Web Crypto API (`AES-256-GCM`, `PBKDF2`, `HKDF`, `X25519`, `SHA-256`) and audited WASM libraries (`hash-wasm` in `v1`). Never reuse an AES-GCM IV/nonce.

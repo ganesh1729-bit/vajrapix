@@ -133,7 +133,7 @@ export function App() {
         </main> : <WorkspaceShell>
           {ready && <ActiveToolPanel key={String(preview) + revision} />}
         </WorkspaceShell>}
-        <GlobalDropOverlay key={revision} />
+        <GlobalDropOverlay />
         <ToastBanner />
       </div>
     </AppErrorBoundary>

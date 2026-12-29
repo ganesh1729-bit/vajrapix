@@ -7,6 +7,7 @@ export function formatBytes(bytes: number): string {
 
 export function formatMimeShort(mimeType: string): string {
   const lower = mimeType.toLowerCase();
+  if (lower === 'image/x-icon') return 'ICO';
   if (lower.includes('png')) return 'PNG';
   if (lower.includes('jpeg') || lower.includes('jpg')) return 'JPEG';
   if (lower.includes('webp')) return 'WebP';
@@ -27,6 +28,7 @@ export function isSupportedImageFile(file: File): boolean {
 
 export function extensionForMime(mimeType: string): string {
   const lower = mimeType.toLowerCase();
+  if (lower === 'image/x-icon') return 'ico';
   if (lower.includes('jpeg') || lower.includes('jpg')) return 'jpg';
   if (lower.includes('webp')) return 'webp';
   return 'png';

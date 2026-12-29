@@ -23,7 +23,7 @@ export function WorkspaceShell({ children }: WorkspaceShellProps) {
         <EmptyState />
       ) : (
         <div className="grid flex-1 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start">
-          <div className="min-w-0 h-[55svh] min-h-[440px] lg:sticky lg:top-4 xl:top-20 lg:h-[calc(100svh-104px)]">
+          <div className="min-w-0 lg:sticky lg:top-4 xl:top-20">
             <CanvasViewport key={previewUrl} />
           </div>
 

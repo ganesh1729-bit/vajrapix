@@ -1,4 +1,5 @@
 import {
+  ArrowRightLeft,
   Eraser,
   Lock,
   Moon,
@@ -22,6 +23,7 @@ const NAV_TABS: ReadonlyArray<{
   { id: 'sanitizer', label: 'Sanitizer', Icon: Eraser },
   { id: 'forensics', label: 'Forensics', Icon: ScanEye },
   { id: 'watermark', label: 'Watermark', Icon: Stamp },
+  { id: 'convert', label: 'Convert', Icon: ArrowRightLeft },
 ];
 
 export function Navbar() {
@@ -37,24 +39,20 @@ export function Navbar() {
   return (
     <header className="xl:sticky xl:top-0 z-30 border-b border-border-ink bg-surface-0">
       <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-        {/* Brand Wordmark (user's exact SVG in public/logo.svg) */}
         <button
           type="button"
           onClick={() => setActiveTab('inspector')}
-          aria-label="Vajrapix home"
+          aria-label="vajrapix"
           className="inline-flex items-center gap-2 rounded-control px-1.5 py-0.5 cursor-pointer focus-visible:outline-2 focus-visible:outline-accent"
         >
-          <img
-            src="/logo.svg"
-            alt="Vajrapix"
-            className="brand h-8 w-auto select-none"
-          />
+          <img src="/logo-mark.svg" alt="" className="size-8 select-none" />
+          <span className="text-xl font-bold tracking-tight">vajrapix</span>
         </button>
 
         {/* 4 Feature Pill Tabs */}
         <nav
           aria-label="Vajrapix tools"
-          className="order-3 flex w-full items-center justify-between gap-1 sm:justify-center pb-0.5 xl:order-2 xl:w-auto xl:pb-0"
+          className="order-3 grid grid-cols-5 w-full items-center gap-0 sm:flex sm:gap-1 sm:justify-center pb-0.5 xl:order-2 xl:w-auto xl:pb-0"
         >
           {NAV_TABS.map(({ id, label, Icon }) => {
             const active = activeTab === id;
@@ -64,7 +62,7 @@ export function Navbar() {
                 type="button"
                 aria-current={active ? 'page' : undefined}
                 onClick={() => setActiveTab(id)}
-                className={`inline-flex flex-col sm:flex-row items-center gap-1 rounded-control border px-1 sm:px-3 py-2 text-[11px] sm:text-sm font-semibold whitespace-nowrap cursor-pointer ${
+                className={`inline-flex flex-col sm:flex-row items-center gap-1 rounded-control border px-0 sm:px-3 py-2 text-[clamp(9px,2.8vw,12px)] sm:text-sm font-semibold whitespace-nowrap cursor-pointer ${
                   active
                     ? 'bg-accent text-accent-ink border-border-ink tactile-press-sm'
                     : 'bg-surface-1 text-ink-secondary border-transparent hover:bg-surface-2 hover:text-ink-primary'

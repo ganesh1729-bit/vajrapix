@@ -1,4 +1,5 @@
-import { Download, RotateCcw, ScanEye } from 'lucide-react';
+import { SharePhoto } from '../../components/common/SharePhoto';
+import { Download, RotateCcw, ScanEye, Loader2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { ActionButton } from '../../components/common/ActionButton';
 import { PanelCard } from '../../components/common/PanelCard';
@@ -8,7 +9,7 @@ import {
   downloadBlob,
   stripFileExtension,
 } from '../../utils/format';
-import { imageEngine } from '../../workers/workerClient';
+import { imageEngine, terminateImageWorker } from '../../workers/workerClient';
 import { FilterControls } from './FilterControls';
 import { ForensicPresets, type ForensicPreset } from './ForensicPresets';
 
@@ -62,6 +63,7 @@ export function ForensicsView() {
   };
 
   const invalidate = () => {
+    if (busy.current && useWorkspaceStore.getState().rawPixels) terminateImageWorker();
     sequence.current++;
     window.clearTimeout(timer.current);
     pending.current = null;
@@ -98,6 +100,7 @@ export function ForensicsView() {
 
           const blob = new Blob([bytes], { type: 'image/png' });
           setProcessedOutput(blob, {
+            filename: stripFileExtension(name) + '-forensics-' + res.mode + '.png',
             label: res.mode.toUpperCase(),
             comparable: res.mode !== 'fft',
             width: res.pixels.width,
@@ -124,6 +127,10 @@ export function ForensicsView() {
       void drain();
     }, delay);
   };
+
+  useEffect(() => {
+    schedule(params, 120);
+  }, []);
 
   const handleSelectPreset = (preset: ForensicPreset) => {
     setActivePresetId(preset.id);
@@ -180,16 +187,11 @@ export function ForensicsView() {
 
         <FilterControls params={params} onChange={handleManualChange} />
 
-        <ActionButton
-          variant="primary"
-          size="md"
-          className="w-full"
-          isLoading={running}
-          icon={<ScanEye className="h-4 w-4" aria-hidden="true" />}
-          onClick={() => schedule(params)}
-        >
-          {hasApplied ? 'Re-Run Filter' : 'Run Forensic Filter'}
-        </ActionButton>
+        {running && (
+          <div className="flex items-center gap-2 text-sm" role="status">
+            <Loader2 className="size-4 animate-spin" /> Processing {params.mode.toUpperCase()}…
+          </div>
+        )}
 
         {lastNote && (
           <p className="terminal" role="status">
@@ -197,7 +199,7 @@ export function ForensicsView() {
           </p>
         )}
 
-        <div className="flex items-center gap-2 pt-1">
+        <div className="flex flex-wrap items-center gap-2 pt-1">
           <ActionButton
             variant="secondary"
             size="sm"
@@ -218,6 +220,7 @@ export function ForensicsView() {
           >
             Export PNG snapshot
           </ActionButton>
+          <SharePhoto requireOutput disabled={!snapshotBlob} />
         </div>
       </PanelCard>
     </div>

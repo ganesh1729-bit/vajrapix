@@ -1,3 +1,5 @@
+import { Dropzone } from './Dropzone';
+import { SharePhoto } from './SharePhoto';
 import {
   Columns2,
   Grid,
@@ -11,7 +13,7 @@ import {
 import type { Dispatch, SetStateAction } from 'react';
 import { useWorkspaceStore, type StageBackdrop } from '../../store/useWorkspaceStore';
 
-export const MIN_ZOOM = 0.001;
+
 const MAX_ZOOM = 8;
 
 const BACKDROP_OPTIONS: ReadonlyArray<{
@@ -25,6 +27,7 @@ const BACKDROP_OPTIONS: ReadonlyArray<{
 ];
 
 interface ToolbarProps {
+  picker: React.Ref<HTMLButtonElement>;
   canCompare: boolean;
   showSplit: boolean;
   setShowSplit: Dispatch<SetStateAction<boolean>>;
@@ -37,7 +40,7 @@ interface ToolbarProps {
 }
 
 export function ViewportToolbar({
-  canCompare, showSplit, setShowSplit, compareSplit, setCompareSplit,
+  picker, canCompare, showSplit, setShowSplit, compareSplit, setCompareSplit,
   zoom, setZoom, resetPan, fitToStage,
 }: ToolbarProps) {
   const stageBackdrop = useWorkspaceStore(s => s.stageBackdrop);
@@ -46,6 +49,10 @@ export function ViewportToolbar({
 
   return (
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-ink bg-surface-1 px-3 py-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Dropzone triggerRef={picker} className="bg-accent text-accent-ink hover:bg-accent-hover">Change Image</Dropzone>
+          <SharePhoto />
+        </div>
         {/* Stage Backdrop Switcher */}
         <div
           className="inline-flex items-center gap-1 rounded-control border border-border-ink bg-surface-2 p-0.5"
@@ -109,7 +116,7 @@ export function ViewportToolbar({
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setZoom((z) => Math.max(MIN_ZOOM, Number((z / 1.25).toFixed(3))))}
+            onClick={() => setZoom((z) => Math.max(Math.min(z, 0.25), z / 1.25))}
             aria-label="Zoom out"
             className="inline-flex h-9 w-9 items-center justify-center rounded-control border border-border-ink bg-surface-1 text-ink-primary tactile-press-sm cursor-pointer"
           >
@@ -120,7 +127,7 @@ export function ViewportToolbar({
           </span>
           <button
             type="button"
-            onClick={() => setZoom((z) => Math.min(MAX_ZOOM, Number((z * 1.25).toFixed(3))))}
+            onClick={() => setZoom((z) => Math.min(MAX_ZOOM, Math.max(0.25, z * 1.25)))}
             aria-label="Zoom in"
             className="inline-flex h-9 w-9 items-center justify-center rounded-control border border-border-ink bg-surface-1 text-ink-primary tactile-press-sm cursor-pointer"
           >

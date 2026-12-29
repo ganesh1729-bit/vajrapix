@@ -7,12 +7,14 @@ import type { ImageDimensions, RawPixelBuffer } from '../types/image';
 import type { InspectResponse } from '../workers/image.worker';
 import { imageEngine, terminateImageWorker } from '../workers/workerClient';
 
-export type WorkspaceTab = 'inspector' | 'sanitizer' | 'forensics' | 'watermark';
+export type WorkspaceTab = 'inspector' | 'sanitizer' | 'forensics' | 'watermark' | 'convert';
 export type ThemeMode = 'light' | 'dark';
 export type StageBackdrop = 'dark' | 'paper' | 'checker';
 
 export interface ProcessedMeta {
   label: string;
+  filename?: string;
+  shareable?: boolean;
   comparable?: boolean;
   width?: number;
   height?: number;
@@ -51,6 +53,7 @@ interface WorkspaceState {
   // Cached worker outputs
   inspectResult: InspectResponse | null;
   rawPixels: RawPixelBuffer | null;
+  processedBlob: Blob | null;
   processedUrl: string | null;
   processedMeta: ProcessedMeta | null;
 
@@ -69,7 +72,7 @@ interface WorkspaceState {
   toggleTheme: () => void;
   setStageBackdrop: (backdrop: StageBackdrop) => void;
   ensureRawPixels: () => Promise<RawPixelBuffer | null>;
-  setProcessedOutput: (blobOrUrl: Blob | string, meta: ProcessedMeta) => void;
+  setProcessedOutput: (blob: Blob, meta: ProcessedMeta) => void;
   clearProcessedOutput: () => void;
   setLoading: (isLoading: boolean, label?: string) => void;
   setError: (error: string | null) => void;
@@ -97,6 +100,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   inspectResult: null,
   rawPixels: null,
+  processedBlob: null,
   processedUrl: null,
   processedMeta: null,
 
@@ -147,6 +151,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       dimensions: null,
       inspectResult: null,
       rawPixels: null,
+      processedBlob: null,
       processedUrl: null,
       processedMeta: null,
       isLoading: true,
@@ -209,6 +214,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       dimensions: null,
       inspectResult: null,
       rawPixels: null,
+      processedBlob: null,
       processedUrl: null,
       processedMeta: null,
       isLoading: false,
@@ -274,18 +280,18 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     }
   },
 
-  setProcessedOutput(blobOrUrl: Blob | string, meta: ProcessedMeta): void {
+  setProcessedOutput(blob: Blob, meta: ProcessedMeta): void {
     const prevUrl = get().processedUrl;
-    const nextUrl = typeof blobOrUrl === 'string' ? blobOrUrl : URL.createObjectURL(blobOrUrl);
+    const nextUrl = URL.createObjectURL(blob);
     if (prevUrl && prevUrl !== nextUrl) {
       revokeUrl(prevUrl);
     }
-    set({ processedUrl: nextUrl, processedMeta: meta });
+    set({ processedBlob: blob, processedUrl: nextUrl, processedMeta: meta });
   },
 
   clearProcessedOutput(): void {
     revokeUrl(get().processedUrl);
-    set({ processedUrl: null, processedMeta: null });
+    set({ processedBlob: null, processedUrl: null, processedMeta: null });
   },
 
   setLoading(isLoading: boolean, label = ''): void {

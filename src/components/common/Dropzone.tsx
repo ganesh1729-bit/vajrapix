@@ -4,6 +4,7 @@ import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { isSupportedImageFile } from '../../utils/format';
 
 interface DropzoneProps {
+  triggerRef?: React.Ref<HTMLButtonElement>;
   className?: string;
   children?: React.ReactNode;
 }
@@ -126,7 +127,7 @@ export function GlobalDropOverlay() {
 /**
  * Reusable click-to-browse dropzone box (used in EmptyState and anywhere a file picker trigger fits).
  */
-export function Dropzone({ className = '', children }: DropzoneProps) {
+export function Dropzone({ className = '', children, triggerRef }: DropzoneProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const loadImageFile = useWorkspaceStore((s) => s.loadImageFile);
   const setError = useWorkspaceStore((s) => s.setError);
@@ -147,7 +148,7 @@ export function Dropzone({ className = '', children }: DropzoneProps) {
       <input ref={inputRef} type="file" hidden
         accept="image/png,image/jpeg,image/webp,image/gif,image/bmp"
         onChange={handleChange} />
-      <button type="button" onClick={() => inputRef.current?.click()}
+      <button ref={triggerRef} type="button" onClick={() => inputRef.current?.click()}
         className={`min-h-10 items-center justify-center rounded-control border border-border-ink px-4 py-2 text-sm font-semibold ${className}`}>
         {children ?? 'Choose image'}
       </button>

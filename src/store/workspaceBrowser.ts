@@ -6,6 +6,7 @@ const VALID_TABS: readonly WorkspaceTab[] = [
   'sanitizer',
   'forensics',
   'watermark',
+  'convert',
 ];
 
 export const THEME_STORAGE_KEY = 'vajrapix-theme';

@@ -64,3 +64,13 @@ export interface CleanProofReport {
   privacySegmentsBefore: number;
   privacySegmentsAfter: number;
 }
+
+export interface ConversionOptions extends Omit<SanitizeOptions, 'format'> {
+  format: ExportFormat | 'image/x-icon';
+  iconSize?: number;
+}
+
+export interface ConversionResult extends ImageDimensions {
+  buffer: ArrayBuffer;
+  mimeType: ConversionOptions['format'];
+}

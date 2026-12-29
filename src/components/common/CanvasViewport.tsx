@@ -1,5 +1,5 @@
 import { Loader2 } from 'lucide-react';
-import { MIN_ZOOM, ViewportToolbar } from './ViewportToolbar';
+import { ViewportToolbar } from './ViewportToolbar';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { formatBytes, formatMimeShort } from '../../utils/format';
@@ -17,6 +17,8 @@ export function CanvasViewport() {
   const stageBackdrop = useWorkspaceStore((s) => s.stageBackdrop);
   const cancel = useWorkspaceStore((s) => s.resetWorker);
 
+  const picker = useRef<HTMLButtonElement>(null);
+  const moved = useRef(false);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -43,11 +45,7 @@ export function CanvasViewport() {
       setPan({ x: 0, y: 0 });
       return;
     }
-    const pad = 40;
-    const availW = Math.max(100, el.clientWidth - pad);
-    const availH = Math.max(100, el.clientHeight - pad);
-    const scale = Math.min(availW / width, availH / height, 1);
-    setZoom(Math.max(MIN_ZOOM, Number(scale.toFixed(3))));
+    setZoom(Math.min(el.getBoundingClientRect().width / width, el.getBoundingClientRect().height / height, 8));
     setPan({ x: 0, y: 0 });
   }, [width, height]);
 
@@ -108,6 +106,7 @@ export function CanvasViewport() {
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || (e.target as Element).closest('button')) return;
     e.currentTarget.focus({ preventScroll: true });
+    moved.current = false;
     dragRef.current = {
       active: true,
       startX: e.clientX,
@@ -120,9 +119,14 @@ export function CanvasViewport() {
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!dragRef.current.active) return;
+    if (!moved.current && Math.hypot(e.clientX - dragRef.current.startX, e.clientY - dragRef.current.startY) < 4) return;
+    moved.current = true;
+    const stage = e.currentTarget;
+    const limitX = Math.max(0, ((width ?? 0) * zoom - stage.clientWidth) / 2);
+    const limitY = Math.max(0, ((height ?? 0) * zoom - stage.clientHeight) / 2);
     setPan({
-      x: dragRef.current.origX + (e.clientX - dragRef.current.startX),
-      y: dragRef.current.origY + (e.clientY - dragRef.current.startY),
+      x: Math.min(limitX, Math.max(-limitX, dragRef.current.origX + e.clientX - dragRef.current.startX)),
+      y: Math.min(limitY, Math.max(-limitY, dragRef.current.origY + e.clientY - dragRef.current.startY)),
     });
   };
 
@@ -141,24 +145,31 @@ export function CanvasViewport() {
   const activeUrl = displayProcessed ? processedUrl : previewUrl;
 
   return (
-    <div className="flex h-full min-h-[420px] flex-col rounded-panel border border-border-ink bg-surface-1 overflow-hidden">
-      <ViewportToolbar
+    <div className="flex flex-col rounded-panel border border-border-ink bg-surface-1 overflow-hidden">
+      <ViewportToolbar picker={picker}
         canCompare={Boolean(processedUrl) && comparable}
         showSplit={showSplit} setShowSplit={setShowSplit}
         compareSplit={compareSplit} setCompareSplit={setCompareSplit}
-        zoom={zoom} setZoom={setZoom} fitToStage={fitToStage}
+        zoom={zoom} setZoom={next => { setPan({ x: 0, y: 0 }); setZoom(next); }} fitToStage={fitToStage}
         resetPan={() => setPan({ x: 0, y: 0 })}
       />
       {/* Optical Stage */}
       <div
         ref={stageRef}
+        style={{ '--ratio': (width || 1) / (height || 1), '--native': (width || 1) * 8 + 'px' } as React.CSSProperties}
+        onClick={e => {
+          if (!moved.current && !(e.target as Element).closest('button')) picker.current?.click();
+        }}
+        onKeyDown={e => {
+          if (e.target === e.currentTarget && e.key === 'Enter') picker.current?.click();
+        }}
         tabIndex={0}
-        aria-label="Image preview. Drag to pan, press 0 to fit, or hold Space to see the original."
+        aria-label="Image preview. Click to change image, drag to pan, press 0 to fit, or hold Space to see the original."
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        className={`relative flex flex-1 min-h-0 items-center justify-center overflow-hidden select-none cursor-grab active:cursor-grabbing ${stageBgClass}`}
+        className={`photo-stage relative flex items-center justify-center overflow-hidden select-none cursor-pointer active:cursor-grabbing ${stageBgClass}`}
       >
         {activeUrl && (
           <div
@@ -166,7 +177,7 @@ export function CanvasViewport() {
               transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
               transformOrigin: 'center center',
             }}
-            className="relative shrink-0 inline-block will-change-transform"
+            className="relative shrink-0 inline-block will-change-transform motion-safe:transition-transform motion-safe:duration-100"
           >
             {/* Base image (Original when split active, otherwise activeUrl) */}
             <img
@@ -199,9 +210,13 @@ export function CanvasViewport() {
           </div>
         )}
 
+      </div>
+
+      {/* Bottom Telemetry Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-ink bg-surface-1 px-4 py-2 text-[11px] text-ink-secondary">
         {/* Active View Label */}
-        {processedUrl && (
-          <div className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-control border border-border-ink bg-surface-1 pl-2.5 pr-1.5 py-0.5 text-[11px] font-semibold text-ink-primary">
+        {processedUrl && !isLoading && (
+          <div className="inline-flex items-center gap-1.5 rounded-control border border-border-ink bg-surface-1 pl-2.5 pr-1.5 py-0.5 text-[11px] font-semibold text-ink-primary">
             <span className="pointer-events-none">
               {peekOriginal
                 ? 'Original (Peek)'
@@ -215,28 +230,25 @@ export function CanvasViewport() {
 
         {/* Loading Pill */}
         {isLoading && (
-          <div className="absolute top-3 right-3 inline-flex items-center gap-2 rounded-control border border-border-ink bg-accent px-3 py-1 text-xs font-semibold text-accent-ink">
+          <div className="inline-flex items-center gap-2 rounded-control text-xs font-semibold text-ink-primary">
             <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
             <span>{loadingLabel || 'Processing…'}</span>
             <button className="p-2 underline" onClick={cancel}>Cancel</button>
           </div>
         )}
-      </div>
-
-      {/* Bottom Telemetry Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-ink bg-surface-1 px-4 py-2 text-[11px] text-ink-secondary">
         <span className="truncate max-w-[260px] font-medium text-ink-primary" title={name}>
           {name}
         </span>
         <div className="flex flex-wrap items-center gap-3 tabular-mono">
           {dimensions && (
             <span>
-              {dimensions.width} × {dimensions.height} px
+              {processedMeta?.width ?? dimensions.width} × {processedMeta?.height ?? dimensions.height} px
             </span>
           )}
           <span>{formatBytes(sizeBytes)}</span>
+          {processedMeta?.sizeBytes && <span>→ {formatBytes(processedMeta.sizeBytes)}</span>}
           <span className="rounded-control border border-border-subtle bg-surface-2 px-2 py-0.5 font-semibold text-ink-primary">
-            {formatMimeShort(mimeType)}
+            {formatMimeShort(processedMeta?.mimeType ?? mimeType)}
           </span>
           {processedMeta?.durationMs !== undefined && (
             <span className="text-accent font-semibold">

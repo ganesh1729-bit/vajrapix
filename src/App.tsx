@@ -6,6 +6,7 @@ import { PanelCard } from './components/common/PanelCard';
 import { ToastBanner } from './components/common/ToastBanner';
 import { Navbar } from './components/layout/Navbar';
 import { WorkspaceShell } from './components/layout/WorkspaceShell';
+import { ConvertView } from './features/convert/ConvertView';
 import { ForensicsView } from './features/forensics/ForensicsView';
 import { InspectorView } from './features/inspector/InspectorView';
 import { SanitizerView } from './features/sanitizer/SanitizerView';
@@ -60,6 +61,7 @@ const TAB_KEY_MAP: Record<string, WorkspaceTab> = {
   '2': 'sanitizer',
   '3': 'forensics',
   '4': 'watermark',
+  '5': 'convert',
 };
 
 function ActiveToolPanel() {
@@ -71,6 +73,8 @@ function ActiveToolPanel() {
       return <SanitizerView />;
     case 'forensics':
       return <ForensicsView />;
+    case 'convert':
+      return <ConvertView />;
     case 'watermark':
       return <WatermarkView />;
   }
@@ -84,7 +88,7 @@ export function App() {
   const setActiveTab = useWorkspaceStore((s) => s.setActiveTab);
   const setError = useWorkspaceStore((s) => s.setError);
 
-  // Global keyboard shortcuts: 1–4 switch tabs, Esc dismisses errors
+  // Global keyboard shortcuts: 1–5 switch tabs, Esc dismisses errors
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;

@@ -1,140 +1,31 @@
-import { Eraser, ShieldCheck } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { ActionButton } from '../../components/common/ActionButton';
+import { Eraser, Loader2 } from 'lucide-react';
+import { useState } from 'react';
+import { useLiveExport } from '../../components/common/useLiveExport';
 import { PanelCard } from '../../components/common/PanelCard';
 import { getPresetById } from '../../core/sanitizer/presets';
-import { useWorkspaceStore } from '../../store/useWorkspaceStore';
-import type {
-  CleanProofReport as CleanProofData,
-  PresetId,
-  SanitizeOptions,
-  SanitizeResult,
-} from '../../types/image';
-import {
-  downloadBlob,
-  extensionForMime,
-  generateSafeFilename,
-  stripFileExtension,
-} from '../../utils/format';
-import { imageEngine } from '../../workers/workerClient';
+import type { PresetId, SanitizeOptions } from '../../types/image';
+import { downloadBlob, formatBytes } from '../../utils/format';
 import { CleanProofReport } from './CleanProofReport';
 import { PresetSelector } from './PresetSelector';
 
-interface SanitizeOutput {
-  result: SanitizeResult;
-  proof: CleanProofData;
-  durationMs: number;
-  safeName: string;
-}
-
 export function SanitizerView() {
-  const originalBuffer = useWorkspaceStore((s) => s.originalBuffer);
-  const name = useWorkspaceStore((s) => s.name);
-  const setProcessedOutput = useWorkspaceStore((s) => s.setProcessedOutput);
-  const setLoading = useWorkspaceStore((s) => s.setLoading);
-  const setError = useWorkspaceStore((s) => s.setError);
-  const showToast = useWorkspaceStore((s) => s.showToast);
-
   const [selectedPresetId, setSelectedPresetId] = useState<PresetId | 'custom'>('whatsapp-doc');
   const [options, setOptions] = useState<SanitizeOptions>(
     () => getPresetById('whatsapp-doc').options
   );
   const [scrubFilename, setScrubFilename] = useState(true);
-  const [running, setRunning] = useState(false);
-  const [output, setOutput] = useState<SanitizeOutput | null>(null);
-
-  const revision = useWorkspaceStore((s) => s.revision);
-  const mounted = useRef(false);
-  useEffect(() => {
-    mounted.current = true;
-    return () => { mounted.current = false; };
-  }, []);
-
-  const isCurrent = () => {
-    const store = useWorkspaceStore.getState();
-    return mounted.current && store.originalBuffer === originalBuffer &&
-      store.revision === revision && store.activeTab === 'sanitizer';
-  };
-
-  const invalidate = () => {
-    setOutput(null);
-    setError(null);
-    useWorkspaceStore.getState().clearProcessedOutput();
-  };
-
+  const { output, running, filename: downloadName } = useLiveExport(options, scrubFilename);
   const handleSelectPreset = (id: PresetId) => {
     if (selectedPresetId === id) return;
-    invalidate();
     setSelectedPresetId(id);
     setOptions({ ...getPresetById(id).options });
   };
 
   const handleChangeOptions = (next: SanitizeOptions) => {
-    invalidate();
     setSelectedPresetId('custom');
     setOptions(next);
   };
 
-  const handleSanitize = async () => {
-    if (!originalBuffer || running) return;
-    invalidate();
-    setRunning(true);
-    setLoading(true, 'Stripping metadata & verifying…');
-    const start = performance.now();
-
-    try {
-      const response = await imageEngine.sanitizeImage(originalBuffer, options);
-      if (!isCurrent()) return;
-      const durationMs = Number((performance.now() - start).toFixed(1));
-      const ext = extensionForMime(response.result.mimeType);
-      const blob = new Blob([response.result.buffer], {
-        type: response.result.mimeType,
-      });
-
-      setProcessedOutput(blob, {
-        label: response.proof.isVerifiedClean ? 'Sanitized · Clean' : 'Sanitized Output',
-        width: response.result.width,
-        height: response.result.height,
-        durationMs,
-        mimeType: response.result.mimeType,
-        sizeBytes: response.result.outputBytes,
-      });
-
-      setOutput({
-        result: response.result,
-        proof: response.proof,
-        durationMs,
-        safeName: generateSafeFilename(ext),
-      });
-
-      showToast(
-        response.proof.isVerifiedClean
-          ? 'No residual privacy metadata detected'
-          : 'Sanitized with residual warnings',
-        response.proof.isVerifiedClean ? 'success' : 'info'
-      );
-    } catch (err) {
-      if (!isCurrent()) return;
-      setError(
-        err instanceof Error ? err.message : 'Failed to sanitize image locally.'
-      );
-    } finally {
-      if (isCurrent()) {
-        setRunning(false);
-        setLoading(false);
-      }
-    }
-  };
-
-  const downloadName = !output ? '' : scrubFilename ? output.safeName :
-    `${stripFileExtension(name) || 'image'}_clean.${extensionForMime(output.result.mimeType)}`;
-
-  const handleDownload = () => {
-    if (!output?.proof.isVerifiedClean || !isCurrent()) return;
-    const blob = new Blob([output.result.buffer], { type: output.result.mimeType });
-    downloadBlob(blob, downloadName);
-    showToast(`Downloaded ${downloadName}`, 'success');
-  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -153,7 +44,7 @@ export function SanitizerView() {
           </div>
         </div>
 
-        <fieldset disabled={running}>
+        <fieldset>
           <PresetSelector
             selectedPresetId={selectedPresetId}
             options={options}
@@ -164,25 +55,19 @@ export function SanitizerView() {
           />
         </fieldset>
 
-        <ActionButton
-          variant="primary"
-          size="lg"
-          className="w-full"
-          isLoading={running}
-          icon={<ShieldCheck className="h-4 w-4" aria-hidden="true" />}
-          onClick={() => void handleSanitize()}
-        >
-          Sanitize &amp; Verify Clean
-        </ActionButton>
+        <p role="status" className="flex items-center gap-2 text-sm font-mono">
+          {running ? <><Loader2 className="size-4 animate-spin" /> Verifying…</> :
+            output ? 'Output · ' + formatBytes(output.blob.size) : 'Check export settings'}
+        </p>
       </PanelCard>
 
-      {output && (
+      {output?.report && (
         <CleanProofReport
-          result={output.result}
-          proof={output.proof}
+          result={output.report.result}
+          proof={output.report.proof}
           durationMs={output.durationMs}
           downloadName={downloadName}
-          onDownload={handleDownload}
+          onDownload={() => downloadBlob(output.blob, downloadName)}
         />
       )}
     </div>

@@ -1,3 +1,4 @@
+import { SharePhoto } from '../../components/common/SharePhoto';
 import { useEffect, useRef, useState } from 'react';
 import { ActionButton } from '../../components/common/ActionButton';
 import { TactileInput, TactileSelect } from '../../components/common/TactileInput';
@@ -169,6 +170,7 @@ export function VisibleTab() {
           onChange={e => setFormat(e.target.value as ExportFormat)} />
         <ActionButton variant="primary" disabled={!blob} onClick={() => blob && downloadBlob(blob,
           `${stripFileExtension(name)}_marked.${extensionForMime(format)}`)}>Download watermark</ActionButton>
+        <div className="col-span-2"><SharePhoto requireOutput disabled={!blob} /></div>
       </div>
     </div>
   );

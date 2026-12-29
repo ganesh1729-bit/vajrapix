@@ -40,6 +40,8 @@ export async function checkInteractions(page: Page): Promise<void> {
     await page.keyboard.press(key);
     await page.locator('nav [aria-current="page"]').filter({ hasText: tab }).waitFor();
   };
+  assert.equal(await page.title(), 'vajrapix');
+  await select('5', 'Convert');
   await select('2', 'Sanitizer');
   await select('4', 'Watermark');
   await select('1', 'Inspector');
@@ -48,6 +50,16 @@ export async function checkInteractions(page: Page): Promise<void> {
   await sendPng(page, 'drop');
   await checkWidth(page);
   await page.setViewportSize(desktop);
+  const stage = page.locator('.photo-stage');
+  await Promise.all([page.waitForEvent('filechooser'), stage.click()]);
+  await select('5', 'Convert');
+  await page.getByRole('button', { name: 'ICO', exact: true }).click();
+  await page.getByText(/OUTPUT.*converted\.ico/).waitFor();
+  const [icon] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Download converted image' }).click(),
+  ]);
+  assert.equal(icon.suggestedFilename(), 'dropped_converted.ico');
   await select('3', 'Forensics');
   await page.getByRole('button', { name: /Corporate App Watermark/i }).click();
   const overlay = page.getByAltText('BITPLANE', { exact: true });

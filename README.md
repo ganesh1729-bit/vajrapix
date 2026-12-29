@@ -23,15 +23,18 @@ User images never leave the user's device. All binary parsing, metadata sanitiza
 | **Inspector** | Parses EXIF, XMP, IPTC, ICC, raw PNG chunks (`tEXt`/`iTXt`/`zTXt`/`eXIf`/`tIME`/`iCCP`), JPEG markers (`APP1`–`APP15`, `COM`), GPS coordinates, and leaked uncropped EXIF preview thumbnails. Reports JPEG quantization and sampling, trailing bytes, WebP chunks, RGB histograms and SHA-256. Export reports locally as JSON. |
 | **Sanitizer** | Re-encodes raw decoded pixels via `OffscreenCanvas` to discard the original metadata. Includes 5 presets (*WhatsApp Doc*, *Public Posting*, *Email Safe*, *Lossless Clean PNG*, *WebP Ultra-Compact*) and custom format/quality/resize controls with verified before/after proof. |
 | **Forensics** | Reveals invisible watermarks and faint screen overlays via Bit-Plane slicing (`0–7`), extreme Levels stretching, CLAHE adaptive histogram equalization, RGB/Luminance/Chroma-Difference isolation, centered FFT spectra and JPEG error level analysis (ELA). |
+| **Convert** | Export JPEG, PNG, WebP or a single-size ICO with a live preview and output size. |
 | **Watermark** | Renders tiled or anchored text and local image watermarks, plus lossless LSB invisible steganography (1-bit or 2-bit density) with optional PBKDF2 + AES-256-GCM passphrase encryption and auto-detected decode + CRC32 integrity verification. |
 
 ---
+
+Share Website sends the page link. Share Photo passes the current file to the device share sheet or copies a PNG to the clipboard. The original can contain private metadata. For hidden messages, send the downloaded PNG as a file to avoid recompression.
 
 ## Interpreting results
 
 Camera and editor tags are editable. Encoder matches, filename time offsets and AI markers are clues. ELA displays differences after JPEG recompression. Natural edges and prior processing can also produce bright regions. Clean Proof checks recognized metadata in the output. Review the pixels and filename separately before sharing. Sanitizing a lossless PNG can preserve hidden pixel messages.
 
-Use keys 1–4 to switch tools, 0 to fit the image, and hold Space with the canvas active to compare. The local sample contains a hidden message. Try decoding it under Watermark.
+Use keys 1–5 to switch tools, 0 to fit the image, and hold Space with the canvas active to compare. The local sample contains a hidden message. Try decoding it under Watermark.
 
 ## Tech Stack
 

@@ -1,3 +1,4 @@
+import { extensionForMime, stripFileExtension } from '../../utils/format';
 import { useEffect, useRef, useState } from 'react';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import type { ExportFormat } from '../../types/image';
@@ -33,6 +34,7 @@ export function useVisiblePreview(options: VisibleWatermarkOpts | null, format: 
       return;
     }
 
+    store().setLoading(true, 'Updating mark…');
     const render = async () => {
       if (!valid()) return;
       const start = performance.now();
@@ -46,6 +48,7 @@ export function useVisiblePreview(options: VisibleWatermarkOpts | null, format: 
         if (!valid()) return;
         const blob = new Blob([data], { type: format });
         store().setProcessedOutput(blob, {
+          filename: stripFileExtension(store().name) + "_marked." + extensionForMime(format),
           width: pixels.width, height: pixels.height, label: 'Visible mark',
           mimeType: format, sizeBytes: blob.size, durationMs: Math.round(performance.now() - start),
         });

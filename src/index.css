@@ -133,7 +133,6 @@
 .tactile-press:active, .tactile-press-sm:active { transform: translateY(1px); }
 :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 :root:not([data-theme]) .text-accent { color: #056344; }
-:root:not([data-theme]) .brand { filter: brightness(.11); }
 @theme {
   --color-blue-signal: #60a5fa;
   --color-matrix: #0A0F0D;
@@ -167,7 +166,7 @@ button svg { flex-shrink: 0; }
 .specimen {
   background: radial-gradient(var(--border-subtle) 1px, transparent 1px) center / 12px 12px;
 }
-[data-theme="dark"] .specimen img { filter: invert(1) hue-rotate(180deg); }
+[data-theme="dark"] header img, [data-theme="dark"] .specimen img { filter: invert(1) hue-rotate(180deg); }
 .terminal.status-line { border-radius: 0 0 10px 10px; }
 
 /* ── Transparency Checkerboard Stage Backdrop ── */
@@ -232,4 +231,15 @@ input[type="range"].tactile-range::-moz-range-thumb {
 .editorial-scroll {
   scrollbar-width: thin;
   scrollbar-color: var(--border-subtle) transparent;
+}
+
+.photo-stage {
+  --limit: max(200px, 52svh);
+  aspect-ratio: var(--ratio);
+  width: min(100%, var(--native), calc(var(--limit) * var(--ratio)));
+  align-self: center;
+  touch-action: pinch-zoom;
+}
+@media (min-width: 1024px) {
+  .photo-stage { --limit: max(220px, 100svh - 310px); }
 }

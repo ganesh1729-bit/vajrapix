@@ -1,3 +1,4 @@
+import type { ConversionOptions, ConversionResult } from '../types/image';
 import * as Comlink from 'comlink';
 import type { ImageWorkerApi, InspectResponse, SanitizeResponse } from './image.worker';
 import type { ExportFormat, RawPixelBuffer, SanitizeOptions } from '../types/image';
@@ -77,6 +78,11 @@ export const imageEngine = {
   inspectImage(buffer: ArrayBuffer, filename = ''): Promise<InspectResponse> {
     const copy = cloneForTransfer(buffer);
     return request(worker => worker.inspectImage(Comlink.transfer(copy, [copy]), filename));
+  },
+
+  convertImage(buffer: ArrayBuffer, options: ConversionOptions): Promise<ConversionResult> {
+    const copy = cloneForTransfer(buffer);
+    return request(worker => worker.convertImage(Comlink.transfer(copy, [copy]), options));
   },
 
   sanitizeImage(

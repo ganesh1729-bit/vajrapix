@@ -1,3 +1,4 @@
+import { SharePhoto } from '../../components/common/SharePhoto';
 import { Download } from 'lucide-react';
 import { ActionButton } from '../../components/common/ActionButton';
 import type { CleanProofReport as CleanProofData, SanitizeResult } from '../../types/image';
@@ -47,6 +48,7 @@ export function CleanProofReport({
           <ActionButton variant="primary" className="w-full" icon={<Download size={16} />} onClick={onDownload}>
             Download Clean Image
           </ActionButton>
+          <SharePhoto requireOutput />
           <p className="tabular-mono text-center text-xs text-ink-secondary">{downloadName}</p>
         </div>
       )}

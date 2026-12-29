@@ -1,5 +1,7 @@
+import { FeatureGuide } from './FeatureGuide';
 import {
 
+  ArrowRightLeft,
   Eraser,
   FlaskConical,
   ImageUp,
@@ -49,6 +51,10 @@ const TOOL_HIGHLIGHTS: ReadonlyArray<{
     keyHint: '4',
     Icon: Stamp,
   },
+  {
+    tab: 'convert', title: 'Convert', desc: 'Resize an image or export it as JPEG, PNG, WebP or ICO.',
+    keyHint: '5', Icon: ArrowRightLeft,
+  },
 ];
 
 export function EmptyState() {
@@ -97,6 +103,7 @@ export function EmptyState() {
         </div>
         <div className="terminal status-line flex gap-2"><span className="text-signal">[LOCAL]</span> Images stay on this device.</div>
       </PanelCard>
+      <FeatureGuide />
     </div>
   );
 }

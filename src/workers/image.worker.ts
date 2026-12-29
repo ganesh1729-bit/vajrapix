@@ -1,3 +1,5 @@
+import type { ConversionOptions, ConversionResult } from '../types/image';
+import { convertImage } from '../core/sanitizer/convert';
 import * as Comlink from 'comlink';
 import type {
   CleanProofReport,
@@ -72,6 +74,11 @@ const workerApi = {
       return Comlink.transfer(report, [copy.buffer]);
     }
     return report;
+  },
+
+  async convertImage(buffer: ArrayBuffer, options: ConversionOptions): Promise<ConversionResult> {
+    const result = await convertImage(buffer, options);
+    return Comlink.transfer(result, [result.buffer]);
   },
 
   async sanitizeImage(

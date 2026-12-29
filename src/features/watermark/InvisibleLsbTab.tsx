@@ -1,3 +1,4 @@
+import { SharePhoto } from '../../components/common/SharePhoto';
 import { useEffect, useRef, useState } from 'react';
 import { ActionButton } from '../../components/common/ActionButton';
 import { TactileInput } from '../../components/common/TactileInput';
@@ -91,6 +92,7 @@ export function InvisibleLsbTab() {
       const blob = new Blob([png], { type: 'image/png' });
       setOutput(png);
       store().setProcessedOutput(blob, {
+        filename: stripFileExtension(store().name) + '_lsb.png',
         label: 'Verified LSB', mimeType: blob.type, sizeBytes: blob.size,
         width: source.width, height: source.height,
       });
@@ -193,6 +195,7 @@ export function InvisibleLsbTab() {
           <p className="text-sm text-ink-secondary">Keep the lossless PNG. JPEG, resizing and WhatsApp photo compression can destroy the message.</p>
           <ActionButton variant="primary" isLoading={busy} disabled={!message || capacity === undefined || tooLarge}
             onClick={run}>Embed &amp; Download PNG</ActionButton>
+          {output && <SharePhoto requireOutput />}
         </>
       )}
     </div>

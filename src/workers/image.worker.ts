@@ -1,3 +1,4 @@
+import { vaultApi } from './vaultApi';
 import type { ConversionOptions, ConversionResult } from '../types/image';
 import { convertImage } from '../core/sanitizer/convert';
 import * as Comlink from 'comlink';
@@ -54,6 +55,7 @@ export interface SanitizeResponse {
 }
 
 const workerApi = {
+  ...vaultApi,
   async inspectImage(buffer: ArrayBuffer, filename = ''): Promise<InspectResponse> {
     const [metadata, digest] = await Promise.all([
       parseImageMetadata(buffer),

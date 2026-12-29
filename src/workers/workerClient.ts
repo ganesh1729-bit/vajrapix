@@ -1,3 +1,5 @@
+export { derivePrfKey, registerPasskeyForVault, isPrfSupported } from '../core/vault/webauthnPrf';
+export { ARGON2_PRESETS } from '../core/vault/argon2';
 import type { ConversionOptions, ConversionResult } from '../types/image';
 import * as Comlink from 'comlink';
 import type { ImageWorkerApi, InspectResponse, SanitizeResponse } from './image.worker';
@@ -75,6 +77,16 @@ function clonePixelsForTransfer(pixels: RawPixelBuffer): RawPixelBuffer {
 }
 
 export const imageEngine = {
+  generateKeys: () => request(w => w.generateKeys()),
+  inspectVjHeader: (input: Parameters<ImageWorkerApi['inspectVjHeader']>[0]) => request(w => w.inspectVjHeader(input)),
+  lockToVj: (input: Parameters<ImageWorkerApi['lockToVj']>[0]) => request(w => w.lockToVj(input)),
+  unlockFromVj: (input: Parameters<ImageWorkerApi['unlockFromVj']>[0]) => request(w => w.unlockFromVj(input)),
+  createPolyglotPng: (input: Parameters<ImageWorkerApi['createPolyglotPng']>[0]) => request(w => w.createPolyglotPng(input)),
+  extractVjFromPolyglotPng: (input: Parameters<ImageWorkerApi['extractVjFromPolyglotPng']>[0]) => request(w => w.extractVjFromPolyglotPng(input)),
+  createSelfDecryptingHtml: (input: Parameters<ImageWorkerApi['createSelfDecryptingHtml']>[0]) => request(w => w.createSelfDecryptingHtml(input)),
+  createEncryptedPdf: (input: Parameters<ImageWorkerApi['createEncryptedPdf']>[0]) => request(w => w.createEncryptedPdf(input)),
+  recipientBytes: (input: Parameters<ImageWorkerApi['recipientBytes']>[0]) => request(w => w.recipientBytes(input)),
+  privateKey: (input: Parameters<ImageWorkerApi['privateKey']>[0]) => request(w => w.privateKey(input)),
   inspectImage(buffer: ArrayBuffer, filename = ''): Promise<InspectResponse> {
     const copy = cloneForTransfer(buffer);
     return request(worker => worker.inspectImage(Comlink.transfer(copy, [copy]), filename));

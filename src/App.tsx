@@ -1,3 +1,5 @@
+import { VaultView } from './features/vault/VaultView';
+import { useFileLaunch } from './features/vault/useFileLaunch';
 import { Component, useEffect, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
 import { ActionButton } from './components/common/ActionButton';
@@ -62,6 +64,7 @@ const TAB_KEY_MAP: Record<string, WorkspaceTab> = {
   '3': 'forensics',
   '4': 'watermark',
   '5': 'convert',
+  '6': 'vault',
 };
 
 function ActiveToolPanel() {
@@ -73,6 +76,7 @@ function ActiveToolPanel() {
       return <SanitizerView />;
     case 'forensics':
       return <ForensicsView />;
+    case 'vault': return <VaultView />;
     case 'convert':
       return <ConvertView />;
     case 'watermark':
@@ -81,6 +85,8 @@ function ActiveToolPanel() {
 }
 
 export function App() {
+  useFileLaunch();
+  const vaultOnly = useWorkspaceStore(s => s.activeTab === 'vault' && !s.previewUrl);
   const preview = useWorkspaceStore((s) => s.previewUrl);
   const revision = useWorkspaceStore((s) => s.revision);
   const ready = useWorkspaceStore((s) => Boolean(s.inspectResult && s.dimensions));
@@ -88,7 +94,7 @@ export function App() {
   const setActiveTab = useWorkspaceStore((s) => s.setActiveTab);
   const setError = useWorkspaceStore((s) => s.setError);
 
-  // Global keyboard shortcuts: 1–5 switch tabs, Esc dismisses errors
+  // Global keyboard shortcuts: 1–6 switch tabs, Esc dismisses errors
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -122,10 +128,12 @@ export function App() {
     <AppErrorBoundary>
       <div className="flex min-h-screen flex-col bg-surface-0 text-ink-primary">
         <Navbar />
-        <WorkspaceShell>
+        {vaultOnly ? <main className="mx-auto w-full max-w-xl px-4 py-8">
+          <VaultView key={revision} />
+        </main> : <WorkspaceShell>
           {ready && <ActiveToolPanel key={String(preview) + revision} />}
-        </WorkspaceShell>
-        <GlobalDropOverlay />
+        </WorkspaceShell>}
+        <GlobalDropOverlay key={revision} />
         <ToastBanner />
       </div>
     </AppErrorBoundary>

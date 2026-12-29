@@ -9,6 +9,7 @@ const tools = [
   ['Forensics', 'Pixels', 'Bit 0 / ELA', 'Hidden detail', 'Pick a bit plane or error level analysis.', 'Compare the reveal and export a snapshot.'],
   ['Watermark', 'Photo', 'Logo / bits', 'Marked PNG', 'Add text, a logo or a hidden message.', 'Save as PNG to preserve hidden bits.'],
   ['Convert', '.jpg', 'Re-encode', '.png .webp .ico', 'Choose the target format and size.', 'Review the preview and download the file.'],
+  ['Vault', 'Photo', 'Lock', '.vj / PNG / HTML / PDF', 'Choose protection and download the locked file.', 'Drop a .vj or .vj.png here to unlock it.'],
 ] as const;
 
 function Diagram({ tool }: { tool: typeof tools[number] }) {
@@ -31,6 +32,7 @@ function Diagram({ tool }: { tool: typeof tools[number] }) {
         {title === 'Sanitizer' && <path d="M218 26l7 7 14-15" />}
         {title === 'Forensics' && <path strokeWidth="5" d="M211 34v-6m9 6V18m9 16V24m9 10V14m9 20V22" />}
         {title === 'Watermark' && <path d="M229 16l12 4v6q-1 8-12 12-11-4-12-12v-6zM224 26l4 4 7-8" />}
+        {title === 'Vault' && <path d="M218 25h22v15h-22zM223 25v-5a6 6 0 0 1 12 0v5m-6 5v5" />}
         {title === 'Convert' && <path d="M209 18h10v14h-10zm15 0h10v14h-10zm15 0h10v14h-10z" />}
       </g>
       <text x="229" y="56" textAnchor="middle" className="fill-value">{output}</text>
@@ -65,7 +67,7 @@ export function FeatureGuide() {
       </div>
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
         {tools.map((tool, i) => (
-          <article key={tool[0]} className="rounded-panel border border-border-subtle bg-surface-1 p-4 last:sm:col-span-2">
+          <article key={tool[0]} className="rounded-panel border border-border-subtle bg-surface-1 p-4">
             <h3 className="font-bold"><span className="mr-2 font-mono text-sm text-ink-secondary">0{i+1}</span>{tool[0]}</h3>
             <Diagram tool={tool} />
             <ol aria-label="How to use" className="mt-2 list-decimal space-y-1 pl-5 text-sm text-ink-secondary">

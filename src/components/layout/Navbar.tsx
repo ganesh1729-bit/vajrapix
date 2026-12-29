@@ -2,6 +2,7 @@ import {
   ArrowRightLeft,
   Eraser,
   Lock,
+  Vault,
   Moon,
   ScanEye,
   SearchCode,
@@ -24,6 +25,7 @@ const NAV_TABS: ReadonlyArray<{
   { id: 'forensics', label: 'Forensics', Icon: ScanEye },
   { id: 'watermark', label: 'Watermark', Icon: Stamp },
   { id: 'convert', label: 'Convert', Icon: ArrowRightLeft },
+  { id: 'vault', label: 'Vault', Icon: Vault },
 ];
 
 export function Navbar() {
@@ -49,10 +51,10 @@ export function Navbar() {
           <span className="text-xl font-bold tracking-tight">vajrapix</span>
         </button>
 
-        {/* 4 Feature Pill Tabs */}
+        {/* Feature Pill Tabs */}
         <nav
           aria-label="Vajrapix tools"
-          className="order-3 grid grid-cols-5 w-full items-center gap-0 sm:flex sm:gap-1 sm:justify-center pb-0.5 xl:order-2 xl:w-auto xl:pb-0"
+          className="order-3 grid grid-cols-3 min-[450px]:grid-cols-6 w-full items-center gap-0 sm:flex sm:gap-1 sm:justify-center pb-0.5 xl:order-2 xl:w-auto xl:pb-0"
         >
           {NAV_TABS.map(({ id, label, Icon }) => {
             const active = activeTab === id;
@@ -62,7 +64,7 @@ export function Navbar() {
                 type="button"
                 aria-current={active ? 'page' : undefined}
                 onClick={() => setActiveTab(id)}
-                className={`inline-flex flex-col sm:flex-row items-center gap-1 rounded-control border px-0 sm:px-3 py-2 text-[clamp(9px,2.8vw,12px)] sm:text-sm font-semibold whitespace-nowrap cursor-pointer ${
+                className={`inline-flex flex-col sm:flex-row items-center gap-1 rounded-control border px-0 sm:px-1.5 lg:px-3 py-2 text-[clamp(9px,2.8vw,12px)] sm:text-sm font-semibold whitespace-nowrap cursor-pointer ${
                   active
                     ? 'bg-accent text-accent-ink border-border-ink tactile-press-sm'
                     : 'bg-surface-1 text-ink-secondary border-transparent hover:bg-surface-2 hover:text-ink-primary'

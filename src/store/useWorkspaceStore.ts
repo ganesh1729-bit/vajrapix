@@ -1,3 +1,4 @@
+import type { VaultInspectHeaderResult } from '../types/vault';
 import {
   THEME_STORAGE_KEY, readImageDimensionsFromUrl, readInitialTab, readInitialTheme,
   revokeUrl, syncTabQueryParam, syncThemeAttribute,
@@ -7,7 +8,7 @@ import type { ImageDimensions, RawPixelBuffer } from '../types/image';
 import type { InspectResponse } from '../workers/image.worker';
 import { imageEngine, terminateImageWorker } from '../workers/workerClient';
 
-export type WorkspaceTab = 'inspector' | 'sanitizer' | 'forensics' | 'watermark' | 'convert';
+export type WorkspaceTab = 'inspector' | 'sanitizer' | 'forensics' | 'watermark' | 'convert' | 'vault';
 export type ThemeMode = 'light' | 'dark';
 export type StageBackdrop = 'dark' | 'paper' | 'checker';
 
@@ -35,7 +36,8 @@ let readGeneration = 0;
 let decoding: Promise<RawPixelBuffer> | undefined;
 
 interface WorkspaceState {
-  // Active image session
+  vault: { bytes: ArrayBuffer; info: VaultInspectHeaderResult } | null;
+  decrypted: boolean;
   revision: number;
   file: File | null;
   name: string;
@@ -65,7 +67,7 @@ interface WorkspaceState {
 
   // Actions
   loadImageFile: (file: File) => Promise<void>;
-  loadImageBuffer: (buffer: ArrayBuffer, name: string, mimeType: string) => Promise<void>;
+  loadImageBuffer: (buffer: ArrayBuffer, name: string, mimeType: string, decrypted?: boolean) => Promise<void>;
   clearImage: () => void;
   setActiveTab: (tab: WorkspaceTab) => void;
   setTheme: (theme: ThemeMode) => void;
@@ -85,7 +87,7 @@ const initialTheme = readInitialTheme();
 syncThemeAttribute(initialTheme);
 
 export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
-  revision: 0,
+  revision: 0, vault: null, decrypted: false,
   file: null,
   name: '',
   mimeType: '',
@@ -112,7 +114,22 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   async loadImageFile(file: File): Promise<void> {
     const ticket = ++readGeneration;
     try {
+      set({ isLoading: true, loadingLabel: 'Reading file locally…', error: null });
       const buffer = await file.arrayBuffer();
+      if (ticket !== readGeneration) return;
+      const signature = (data: ArrayBuffer) => data.byteLength >= 4 ? new DataView(data).getUint32(0) : 0;
+      const png = signature(buffer) === 0x89504e47;
+      const trailer = png ? await imageEngine.extractVjFromPolyglotPng(buffer) : null;
+      if (ticket !== readGeneration) return;
+      const bytes = trailer && signature(trailer) === 0x564a3031 ? trailer : buffer;
+      if (/\.vj(\.png)?$/i.test(file.name) || signature(bytes) === 0x564a3031) {
+        const info = await imageEngine.inspectVjHeader(bytes);
+        if (ticket !== readGeneration) return;
+        get().clearImage();
+        get().setActiveTab('vault');
+        set({ vault: { bytes, info }, name: file.name, sizeBytes: file.size, revision: get().revision + 1 });
+        return;
+      }
       if (ticket !== readGeneration) return;
       const mimeType = file.type || 'image/png';
       const pending = get().loadImageBuffer(buffer, file.name || 'image.png', mimeType);
@@ -128,7 +145,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     }
   },
 
-  async loadImageBuffer(buffer: ArrayBuffer, name: string, mimeType: string): Promise<void> {
+  async loadImageBuffer(buffer: ArrayBuffer, name: string, mimeType: string, decrypted = false): Promise<void> {
     ++readGeneration;
     decoding = undefined;
     if (get().originalBuffer) terminateImageWorker();
@@ -141,7 +158,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     const previewUrl = URL.createObjectURL(blob);
 
     set({
-      toast: null,
+      toast: null, vault: null, decrypted,
       file: null,
       name,
       mimeType: mimeType || 'image/png',
@@ -205,7 +222,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     revokeUrl(prev.processedUrl);
     set({
       file: null,
-      toast: null,
+      toast: null, vault: null, decrypted: false,
       name: '',
       mimeType: '',
       sizeBytes: 0,
@@ -227,13 +244,14 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     syncTabQueryParam(tab);
     if (tab === get().activeTab) return;
     const { inspectResult, isLoading } = get();
-    if (inspectResult && isLoading) {
+    if ((inspectResult || get().vault) && isLoading) {
+      ++readGeneration;
       ++loadGeneration;
       decoding = undefined;
       terminateImageWorker();
     }
     get().clearProcessedOutput();
-    set({ activeTab: tab, ...(inspectResult && { isLoading: false, loadingLabel: '', error: null }) });
+    set({ activeTab: tab, ...((inspectResult || get().vault) && { isLoading: false, loadingLabel: '', error: null }) });
   },
 
   setTheme(theme: ThemeMode): void {

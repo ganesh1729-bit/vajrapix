@@ -13,20 +13,31 @@ const join = (...parts: Uint8Array[]) => new Uint8Array(parts.flatMap(p => [...p
 const png = (...parts: Uint8Array[]) => buildSyntheticPng([makeIhdrChunk(1, 1), ...parts, makePngChunk('IEND', new Uint8Array())]);
 
 describe('Inspector evidence', () => {
-  it('explains a processed Google JPEG without claiming a specific upload history', () => {
-    const meta = createMockMetadata({ software: 'Google Skia' });
-    const evidence = buildEvidence(new ArrayBuffer(0), '', meta);
+  it('reports prior Google processing alongside surviving tags, compression and filename evidence', async () => {
+    const bytes = join(buildSyntheticJpeg([
+      makeJpegSegment(0xdb, new Uint8Array([0, ...Array(64).fill(20)])),
+      makeJpegSegment(0xc0, new Uint8Array([8,0,10,0,20,3,1,34,0,2,17,1,3,17,1])),
+    ]));
+    const meta = { ...await parseImageMetadata(bytes), software: 'Google', dateTaken: '2026-07-24 10:33:20' };
+    const evidence = buildEvidence(bytes.buffer, 'IMG_20260724_103320_HDR.jpg', meta);
     const summary = plainEnglishSummary(meta, evidence, scorePrivacyRisk(meta));
-    expect(summary.verdict).toMatch(/Google or Skia.*may have lost/);
-    expect(summary.paragraphs).toHaveLength(3);
-    expect(summary.paragraphs[0]).toContain('No camera model');
+    expect(summary.verdict).toMatch(/Google.*custom JPEG.*prior re-encode.*partial metadata stripping/);
+    const text = summary.paragraphs.join(' ');
+    expect(text).toContain('2026-07-24 10:33:20');
+    expect(text).toContain('HDR');
+    expect(text).toMatch(/Baseline DCT .*SOF0.*8-bit.*4:2:0.*bits\/pixel.*compression.*1 DQT table.*% IJG equivalent/);
+    expect(text).toMatch(/DQT\/SOF0/);
+    expect(text).not.toMatch(/No camera|were found|faces|documents|unknown quality/i);
+    expect(summary.paragraphs.at(-1)).toMatch(/timestamp.*Google software tag.*filename/i);
+    expect(text).toContain('0 trailing bytes');
   });
 
-  it('calls out a leaky capture and recommends sanitizing it', () => {
+  it('reports concrete location and device traces without inventing sanitization', () => {
     const meta = createMockMetadata({ device: 'Example Camera', totalTagCount: 2,
       gps: { latitude: 10, longitude: 20, googleMapsUrl: '' } });
     const result = plainEnglishSummary(meta, buildEvidence(new ArrayBuffer(0), '', meta), scorePrivacyRisk(meta));
-    expect(result.paragraphs[0]).toMatch(/GPS.*Example Camera/);
+    expect(result.paragraphs[0]).toMatch(/Example Camera.*GPS 10, 20/);
+    expect(result.verdict).not.toContain('stripping');
     expect(result.paragraphs[2]).toContain('Sanitizer');
   });
 

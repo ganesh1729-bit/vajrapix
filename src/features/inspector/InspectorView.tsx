@@ -37,13 +37,13 @@ export function InspectorView() {
     <>
       <RiskSummaryCard report={report} onStripClick={() => setActiveTab('sanitizer')} />
       {report.metadata.thumbnail && <LeakedThumbnailBox thumbnail={report.metadata.thumbnail} ratio={report.stats && report.stats.width / report.stats.height} />}
-      <section className="terminal space-y-2">
+      {optics.length > 0 && <section className="terminal space-y-2">
         <h2 className="font-bold text-signal">Optical metadata</h2>
-        {optics.length ? <dl className="grid grid-cols-2 gap-2">
+        <dl className="grid grid-cols-2 gap-2">
           {optics.map(([label,value]) => <div key={label}><dt>{label}</dt>
             <dd className="break-words text-value">{value}</dd></div>)}
-        </dl> : <p>No lens or exposure tags found. Exports often omit camera settings.</p>}
-      </section>
+        </dl>
+      </section>}
       <BinaryChunksPanel report={report} />
       <MetadataTable metadata={report.metadata} source={source} />
       <div className="flex flex-wrap items-center gap-2">

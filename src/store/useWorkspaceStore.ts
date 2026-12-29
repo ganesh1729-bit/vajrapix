@@ -11,7 +11,18 @@ import { imageEngine, terminateImageWorker } from '../workers/workerClient';
 
 export type WorkspaceTab = ActiveTab;
 export type ThemeMode = 'light' | 'dark';
-export type StageBackdrop = 'dark' | 'paper' | 'checker';
+export interface SessionImage {
+  previewUrl: string;
+  originalBuffer: ArrayBuffer;
+  dimensions: ImageDimensions;
+  file: File | null;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  redaction: RedactionReport | null;
+}
+
+const SESSION_LIMIT = 10;
 
 export interface ProcessedMeta {
   label: string;
@@ -81,7 +92,7 @@ interface WorkspaceState {
   // Navigation & visual settings
   activeTab: WorkspaceTab;
   theme: ThemeMode;
-  stageBackdrop: StageBackdrop;
+  history: SessionImage[];
 
   // Cached worker outputs
   inspectResult: InspectResponse | null;
@@ -98,12 +109,14 @@ interface WorkspaceState {
 
   // Actions
   loadImageFile: (file: File) => Promise<void>;
-  loadImageBuffer: (buffer: ArrayBuffer, name: string, mimeType: string, decrypted?: boolean, redaction?: RedactionReport) => Promise<void>;
+  loadImageBuffer: (buffer: ArrayBuffer, name: string, mimeType: string, decrypted?: boolean, redaction?: RedactionReport, restore?: SessionImage) => Promise<void>;
   clearImage: () => void;
   setActiveTab: (tab: WorkspaceTab) => void;
   setTheme: (theme: ThemeMode) => void;
   toggleTheme: () => void;
-  setStageBackdrop: (backdrop: StageBackdrop) => void;
+  selectImage: (url: string) => Promise<void>;
+  removeImage: (url: string) => void;
+  recoverImage: (error: string | null) => Promise<void>;
   ensureRawPixels: () => Promise<RawPixelBuffer | null>;
   setProcessedOutput: (blob: Blob, meta: ProcessedMeta) => void;
   clearProcessedOutput: () => void;
@@ -132,7 +145,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   activeTab: readInitialTab(),
   theme: initialTheme,
-  stageBackdrop: 'dark',
+  history: [],
 
   inspectResult: null,
   rawPixels: null,
@@ -181,28 +194,64 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     }
   },
 
-  async loadImageBuffer(buffer: ArrayBuffer, name: string, mimeType: string, decrypted = false, redaction: RedactionReport | null = null): Promise<void> {
+  async selectImage(url) {
+    const item = get().history.find(image => image.previewUrl === url);
+    if (!item) return;
+    await get().loadImageBuffer(item.originalBuffer, item.name, item.mimeType, false, item.redaction ?? undefined, item);
+  },
+
+  removeImage(url) {
+    const { history } = get();
+    if (!history.some(item => item.previewUrl === url)) return;
+    revokeUrl(url);
+    set({ history: history.filter(item => item.previewUrl !== url) });
+  },
+
+  async recoverImage(error) {
+    const previous = get().history[0];
+    if (!previous) {
+      get().clearImage();
+      set({ error });
+      return;
+    }
+    // Do not push an interrupted or failed inspection back into the tray.
+    set({ dimensions: null });
+    const recovery = get().selectImage(previous.previewUrl);
+    const current = workspaceGuard();
+    await recovery;
+    if (current()) set({ error });
+  },
+
+  async loadImageBuffer(buffer, name, mimeType, decrypted = false, redaction, restore) {
     cancelUnlock();
     ++readGeneration;
     decoding = undefined;
-    if (get().originalBuffer) terminateImageWorker();
-    const myGen = ++loadGeneration;
     const prev = get();
-    revokeUrl(prev.previewUrl);
+    if (prev.originalBuffer) terminateImageWorker();
+    const myGen = ++loadGeneration;
+    const history = prev.history.filter(item => item !== restore);
+    // Move ownership of the URL, never decoded buffers or processed exports.
+    // Applying irreversible redaction must not leave the original in the tray.
+    if (prev.previewUrl && prev.originalBuffer && prev.dimensions && !prev.decrypted && (restore || !redaction)) {
+      history.unshift({
+        previewUrl: prev.previewUrl, originalBuffer: prev.originalBuffer, dimensions: prev.dimensions,
+        file: prev.file, name: prev.name, mimeType: prev.mimeType, sizeBytes: prev.sizeBytes, redaction: prev.redaction,
+      });
+    } else revokeUrl(prev.previewUrl);
+    if (history.length >= SESSION_LIMIT) revokeUrl(history.pop()!.previewUrl);
     revokeUrl(prev.processedUrl);
 
-    const blob = new Blob([buffer], { type: mimeType || 'image/png' });
-    const previewUrl = URL.createObjectURL(blob);
+    const previewUrl = restore?.previewUrl ?? URL.createObjectURL(new Blob([buffer], { type: mimeType || 'image/png' }));
 
     set({
-      batch: [], redaction, toast: null, vault: null, decrypted,
-      file: null,
+      history, batch: [], redaction: redaction ?? null, toast: null, vault: null, decrypted,
+      file: restore?.file ?? null,
       name,
       mimeType: mimeType || 'image/png',
       sizeBytes: buffer.byteLength,
       originalBuffer: buffer,
       previewUrl,
-      dimensions: null,
+      dimensions: restore?.dimensions ?? null,
       inspectResult: null,
       rawPixels: null,
       processedBlob: null,
@@ -213,20 +262,14 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       error: null,
     });
 
-    const dimsPromise = readImageDimensionsFromUrl(previewUrl);
+    const dimsPromise = restore?.dimensions ?? readImageDimensionsFromUrl(previewUrl);
 
     try {
       const [dimensions, inspectResult] = await Promise.all([dimsPromise, imageEngine.inspectImage(buffer, name)]);
       if (myGen !== loadGeneration) return;
 
       if (!dimensions) {
-        get().clearImage();
-        set({
-          isLoading: false,
-          loadingLabel: '',
-          error: 'Could not decode image preview. The file may be corrupted or an unsupported format.',
-        });
-        return;
+        return get().recoverImage('Could not decode image preview. The file may be corrupted or an unsupported format.');
       }
 
       set({
@@ -237,15 +280,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       });
     } catch (err) {
       if (myGen !== loadGeneration) return;
-      get().clearImage();
-      set({
-        isLoading: false,
-        loadingLabel: '',
-        error:
-          err instanceof Error
-            ? `Inspection failed: ${err.message}`
-            : 'Unable to inspect this image locally.',
-      });
+      return get().recoverImage(err instanceof Error
+        ? `Inspection failed: ${err.message}` : 'Unable to inspect this image locally.');
     }
   },
 
@@ -258,7 +294,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     const prev = get();
     revokeUrl(prev.previewUrl);
     revokeUrl(prev.processedUrl);
+    for (const item of prev.history) revokeUrl(item.previewUrl);
     set({
+      history: [],
       file: null,
       batch: [], redaction: null, toast: null, vault: null, decrypted: false,
       name: '',
@@ -307,10 +345,6 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   toggleTheme(): void {
     const next: ThemeMode = get().theme === 'light' ? 'dark' : 'light';
     get().setTheme(next);
-  },
-
-  setStageBackdrop(stageBackdrop: StageBackdrop): void {
-    set({ stageBackdrop });
   },
 
   async ensureRawPixels(): Promise<RawPixelBuffer | null> {
@@ -381,7 +415,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     decoding = undefined;
     terminateImageWorker();
     get().clearProcessedOutput();
-    if (!get().dimensions || !get().inspectResult) return get().clearImage();
+    if (!get().dimensions || !get().inspectResult) return void get().recoverImage(null);
     set({
       revision: get().revision + 1,
       isLoading: false,

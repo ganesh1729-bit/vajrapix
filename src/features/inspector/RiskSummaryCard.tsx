@@ -11,7 +11,11 @@ export function RiskSummaryCard({ report, onStripClick }: { report: InspectResul
   const exposure = { safe: 'Low', caution: 'Medium', high: 'High' }[risk.level];
   const j = e.jpeg;
   const gps = m.gps;
-  const warnings = e.filenameLeaks.length > 0;
+  const fields = [m.device, m.dateTaken, m.software].filter(Boolean);
+  const segments = m.binaryChunks.filter(c => c.type !== 'Trailing');
+  const chunks = [...new Set(segments.map(c => c.type.split(' ')[0]))];
+  const frame = [j?.frame, j?.bitDepth && j.bitDepth + ' bit', j?.subsampling,
+    j?.bpp && j.bpp.toFixed(2) + ' bits/pixel', j?.compressionRatio && j.compressionRatio.toFixed(2) + ':1'].filter(Boolean);
   const badCrc = m.binaryChunks.filter(c => c.isValidCrc === false).length;
   return (
     <>
@@ -23,9 +27,8 @@ export function RiskSummaryCard({ report, onStripClick }: { report: InspectResul
         <p className="text-sm leading-relaxed">{report.summary?.verdict}</p>
         <div className="flex items-center gap-4">
           <span className="shrink-0 whitespace-nowrap font-mono text-3xl font-semibold">{risk.score}<span className="text-sm text-ink-secondary">/100</span></span>
-          <p className="text-sm leading-relaxed">{risk.summary}</p>
+          <p className="text-sm leading-relaxed">{m.totalTagCount} metadata fields · {m.fileSizeBytes.toLocaleString()} bytes</p>
         </div>
-        {warnings && <p className="text-sm font-semibold text-warning">Filename also reveals details. Rename before sharing.</p>}
         <ActionButton variant="primary" aria-expanded={expanded} className="w-full"
           onClick={() => setExpanded(!expanded)} icon={<BookOpen size={16} />}>
           {expanded ? 'Hide summary' : 'Summarize in Plain English'}
@@ -39,9 +42,10 @@ export function RiskSummaryCard({ report, onStripClick }: { report: InspectResul
       </PanelCard>
       <section className="terminal space-y-2" aria-label="Matrix telemetry">
         <h2 className="flex justify-between gap-2 border-b border-signal/30 pb-2 font-semibold text-signal">
-          <span>TELEMETRY</span>
+          <span>TECHNICAL DETAILS</span>
           <span>{m.format.toUpperCase()} / {m.totalTagCount} FIELDS</span>
         </h2>
+        <p><span className="text-signal">[PROCESSING]</span> {report.summary?.verdict}</p>
         {risk.findings.map(f => <details key={f.id}>
           <summary className={f.severity === 'high' ? 'text-leak' : 'text-caution'}>
             [LEAK] {f.title}
@@ -51,23 +55,23 @@ export function RiskSummaryCard({ report, onStripClick }: { report: InspectResul
         {gps && <p className="text-leak">[GPS] {gps.latitude}, {gps.longitude} {gps.altitude !== undefined && '· ' + gps.altitude + ' m'}
           {' '}<a className="underline" href={gps.googleMapsUrl} rel="noopener noreferrer" target="_blank">Open in Google Maps (shares coordinates)</a>
         </p>}
-        <p><span className="text-signal">[EXIF]</span> {[m.device, m.dateTaken, m.software].filter(Boolean).join(' · ') || 'No device, date or software identified'}</p>
+        {fields.length > 0 && <p><span className="text-signal">[TAGS]</span> {fields.join(' · ')}</p>}
+        {e.filenameLeaks.length > 0 && <p className="break-all"><span className="text-caution">[FILE]</span> {report.filename}</p>}
+        {e.captureMode && <p><span className="text-caution">[MODE]</span> {e.captureMode}</p>}
         {e.filenameLeaks.map(leak => <p key={leak}><span className="text-caution">[NAME]</span> {leak}</p>)}
         {e.timezone && <p><span className="text-caution">[TIMEZONE]</span> {e.timezone}</p>}
         {e.colorProfile && <p><span className="text-signal">[ICC]</span> {e.colorProfile}</p>}
         {e.auxiliary?.map(marker => <p key={marker}><span className="text-signal">[AUX]</span> {marker}</p>)}
         {e.aiMarkers.map(marker => <p key={marker}><span className="text-caution">[MARKER]</span> {marker}</p>)}
-        {j && <>
-          <p><span className="text-signal">[DQT]</span> {j.tables.length} tables · {!j.quality ? 'No complete table'
-            : j.standard ? '~' + j.quality + '% (IJG standard)' : 'Custom table · ~' + j.quality + '% equiv'}</p>
-          <p><span className="text-signal">[SOF]</span> {j.frame ?? 'Unavailable'} · {j.bitDepth ?? '?'} bit · {j.subsampling ?? 'unknown sampling'}</p>
-        </>}
-        <p><span className="text-signal">[ENCODER]</span> {e.encoder}</p>
-        <p><span className="text-signal">[CHUNK]</span> {m.binaryChunks.length} blocks · {m.binaryChunks.slice(0, 8).map(c => c.type.split(' ')[0]).join(' ')}{m.binaryChunks.length > 8 && ' …'}</p>
+        {!!j?.tables.length && <p><span className="text-signal">[DQT]</span> {j.tables.length} tables
+          {j.quality && (j.standard ? ' · IJG standard ~' + j.quality + '%' : ' · Custom ~' + j.quality + '% IJG equivalent')}
+          {j.rmse !== undefined && ' · RMSE ' + j.rmse.toFixed(2)}</p>}
+        {frame.length > 0 && <p><span className="text-signal">[SOF]</span> {frame.join(' · ')}</p>}
+        {chunks.length > 0 && <p><span className="text-signal">[CHUNK]</span> {segments.length} {j ? 'segments' : 'chunks'} · {chunks.slice(0,20).join('/')}</p>}
         {badCrc > 0 && <p className="text-leak">[CRC] {badCrc} invalid or incomplete chunks</p>}
-        {m.format !== 'unknown' && <p className={e.trailing ? 'text-caution' : 'text-signal'}>
-          [{j ? 'EOI' : m.format === 'png' ? 'IEND' : 'RIFF'}] {e.trailing ?
-            e.trailing.bytes + ' appended bytes · ' + e.trailing.kind : 'No appended bytes detected'}
+        {(e.trailing || (chunks.length > 0 && m.format !== 'unknown')) && <p className={e.trailing ? 'text-caution' : 'text-signal'}>
+          [TAIL] {e.trailing ?
+            e.trailing.bytes + ' appended bytes · ' + e.trailing.kind : '0 trailing bytes detected'}
         </p>}
         {e.trailing && <p>0x{e.trailing.offset.toString(16)} · {e.trailing.hex}<br/>{e.trailing.ascii}</p>}
         <p className="border-t border-signal/30 pt-2 break-all"><span className="text-signal">[SHA-256]</span><br />{report.sha256}</p>

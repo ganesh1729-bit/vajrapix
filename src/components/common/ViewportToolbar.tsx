@@ -2,31 +2,19 @@ import { Dropzone } from './Dropzone';
 import { SharePhoto } from './SharePhoto';
 import {
   Columns2,
-  Grid,
   Maximize2,
   Minus,
-  Moon,
   Plus,
   Square,
-  Sun,
 } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
-import { useWorkspaceStore, type StageBackdrop } from '../../store/useWorkspaceStore';
-
+import type { createPeekControl } from './peek';
 
 const MAX_ZOOM = 8;
 
-const BACKDROP_OPTIONS: ReadonlyArray<{
-  id: StageBackdrop;
-  label: string;
-  Icon: typeof Moon;
-}> = [
-  { id: 'dark', label: 'Dark Matte', Icon: Moon },
-  { id: 'paper', label: 'Paper Light', Icon: Sun },
-  { id: 'checker', label: 'Checkerboard', Icon: Grid },
-];
-
 interface ToolbarProps {
+  peek?: ReturnType<typeof createPeekControl>['handlers'];
+  peeking: boolean;
   picker: React.Ref<HTMLButtonElement>;
   canCompare: boolean;
   showSplit: boolean;
@@ -40,11 +28,9 @@ interface ToolbarProps {
 }
 
 export function ViewportToolbar({
-  picker, canCompare, showSplit, toggleSplit, compareSplit, setCompareSplit,
+  picker, peek, peeking, canCompare, showSplit, toggleSplit, compareSplit, setCompareSplit,
   zoom, setZoom, resetPan, fitToStage,
 }: ToolbarProps) {
-  const stageBackdrop = useWorkspaceStore(s => s.stageBackdrop);
-  const setStageBackdrop = useWorkspaceStore(s => s.setStageBackdrop);
   const zoomPercent = Number((zoom * 100).toFixed(1));
 
   return (
@@ -53,34 +39,6 @@ export function ViewportToolbar({
           <Dropzone triggerRef={picker} className="bg-accent text-accent-ink hover:bg-accent-hover">Change Image</Dropzone>
           <SharePhoto />
         </div>
-        {/* Stage Backdrop Switcher */}
-        <div
-          className="inline-flex items-center gap-1 rounded-control border border-border-ink bg-surface-2 p-0.5"
-          role="group"
-          aria-label="Canvas stage backdrop"
-        >
-          {BACKDROP_OPTIONS.map(({ id, label, Icon }) => {
-            const active = stageBackdrop === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                title={label}
-                aria-label={label}
-                aria-pressed={active}
-                onClick={() => setStageBackdrop(id)}
-                className={`inline-flex h-8 w-8 items-center justify-center rounded-control transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-accent text-accent-ink border border-border-ink'
-                    : 'text-ink-secondary hover:text-ink-primary'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            );
-          })}
-        </div>
-
         {/* Comparison Controls (visible when processed output exists) */}
         {canCompare && (
           <div className="flex items-center gap-2">
@@ -104,11 +62,13 @@ export function ViewportToolbar({
                 aria-label="Percentage of processed output"
                 className="tactile-range w-24"
             />
-            <span className="hidden sm:inline text-[11px] text-ink-secondary">
-              Hold <kbd className="tabular-mono border border-border-subtle rounded-checkbox px-1">Space</kbd> peek
-            </span>
           </div>
         )}
+        {peek && <button type="button" {...peek} aria-pressed={peeking}
+          onContextMenu={event => event.preventDefault()}
+          className="inline-flex min-h-11 touch-none select-none items-center gap-1.5 rounded-control border border-border-ink px-3 text-xs font-semibold aria-pressed:bg-accent aria-pressed:text-accent-ink">
+          Hold <kbd className="rounded-checkbox border px-1 font-mono">Space</kbd> peek
+        </button>}
 
         {/* Zoom Controls */}
         <div className="flex items-center gap-1.5">

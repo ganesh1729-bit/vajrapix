@@ -1,4 +1,5 @@
 import { Loader2, ChevronsLeftRight } from 'lucide-react';
+import { createPeekControl } from './peek';
 import { ViewportToolbar } from './ViewportToolbar';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
@@ -14,7 +15,6 @@ export function CanvasViewport({ overlayRef }: { overlayRef: React.Ref<HTMLDivEl
   const dimensions = useWorkspaceStore((s) => s.dimensions);
   const isLoading = useWorkspaceStore((s) => s.isLoading);
   const loadingLabel = useWorkspaceStore((s) => s.loadingLabel);
-  const stageBackdrop = useWorkspaceStore((s) => s.stageBackdrop);
   const cancel = useWorkspaceStore((s) => s.resetWorker);
 
   const picker = useRef<HTMLButtonElement>(null);
@@ -60,41 +60,29 @@ export function CanvasViewport({ overlayRef }: { overlayRef: React.Ref<HTMLDivEl
   const canCompare = Boolean(processedUrl) && comparable;
   useEffect(() => { setCompareSplit(100); }, [canCompare, previewUrl]);
 
-  // Keyboard shortcuts: '0' = Fit, hold Space = peek original
+  const [peek] = useState(() => createPeekControl(setPeekOriginal));
+  const hasOutput = Boolean(processedUrl);
   useEffect(() => {
-    const isTyping = (target: EventTarget | null) => {
-      const el = target as HTMLElement | null;
-      return Boolean(
-        el && (el.closest('button,select,summary,[role=button]') || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)
-      );
-    };
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
-      if (e.key === '0') {
-        fitToStage();
-      } else if (e.code === 'Space' && processedUrl) {
-        e.preventDefault();
-        setPeekOriginal(true);
-      }
-    };
-
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code === 'Space') {
-        setPeekOriginal(false);
-      }
-    };
-
-    const release = () => setPeekOriginal(false);
-    window.addEventListener('blur', release);
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
+    if (!hasOutput) return;
+    window.addEventListener('keydown', peek.keydown, true);
+    window.addEventListener('keyup', peek.keyup, true);
+    window.addEventListener('blur', peek.blur);
     return () => {
-      window.removeEventListener('blur', release);
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('keydown', peek.keydown, true);
+      window.removeEventListener('keyup', peek.keyup, true);
+      window.removeEventListener('blur', peek.blur);
+      peek.blur();
     };
-  }, [fitToStage, processedUrl]);
+  }, [hasOutput, peek]);
+
+  useEffect(() => {
+    function fit(e: KeyboardEvent) {
+      if (e.key === '0' && !e.ctrlKey && !e.metaKey && !e.altKey &&
+        !(e.target as HTMLElement)?.closest?.('input,textarea,select,[contenteditable="true"]')) fitToStage();
+    }
+    window.addEventListener('keydown', fit);
+    return () => window.removeEventListener('keydown', fit);
+  }, [fitToStage]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || (e.target as Element).closest('button')) return;
@@ -127,19 +115,13 @@ export function CanvasViewport({ overlayRef }: { overlayRef: React.Ref<HTMLDivEl
     dragRef.current.active = false;
   };
 
-  const stageBgClass =
-    stageBackdrop === 'paper'
-      ? 'bg-surface-paper-stage'
-      : stageBackdrop === 'checker'
-        ? 'stage-checkerboard'
-        : 'bg-surface-canvas';
-
   const displayProcessed = Boolean(processedUrl) && !peekOriginal;
   const activeUrl = displayProcessed ? processedUrl : previewUrl;
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <ViewportToolbar picker={picker}
+        peek={hasOutput ? peek.handlers : undefined} peeking={peekOriginal}
         canCompare={canCompare}
         showSplit={showSplit} toggleSplit={() => setCompareSplit(showSplit ? 100 : 50)}
         compareSplit={compareSplit} setCompareSplit={setCompareSplit}
@@ -163,7 +145,7 @@ export function CanvasViewport({ overlayRef }: { overlayRef: React.Ref<HTMLDivEl
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        className={`photo-stage relative flex items-center justify-center overflow-hidden select-none rounded-table ring-1 ring-border-ink cursor-pointer active:cursor-grabbing ${stageBgClass}`}
+        className="photo-stage relative flex items-center justify-center overflow-hidden select-none rounded-table ring-1 ring-border-ink cursor-pointer active:cursor-grabbing bg-surface-canvas"
       >
         {activeUrl && (
           <div
@@ -228,19 +210,19 @@ export function CanvasViewport({ overlayRef }: { overlayRef: React.Ref<HTMLDivEl
             <button className="p-2 underline" onClick={cancel}>Cancel</button>
           </div>
         )}
-        <span className="truncate max-w-[260px] font-medium text-ink-primary" title={name}>
+        <span className="min-w-0 flex-[1_1_7rem] truncate font-medium text-ink-primary" title={name}>
           {name}
         </span>
-        <div className="flex flex-wrap items-center gap-3 tabular-mono">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1 whitespace-nowrap tabular-mono">
           {dimensions && (
             <span>
-              {processedMeta?.width ?? dimensions.width} × {processedMeta?.height ?? dimensions.height} px
+              {peekOriginal ? dimensions.width : processedMeta?.width ?? dimensions.width} × {peekOriginal ? dimensions.height : processedMeta?.height ?? dimensions.height} px
             </span>
           )}
           <span>{formatBytes(sizeBytes)}</span>
           {processedMeta?.sizeBytes && <span>→ {formatBytes(processedMeta.sizeBytes)}</span>}
           <span className="rounded-control border border-border-subtle bg-surface-2 px-2 py-0.5 font-semibold text-ink-primary">
-            {formatMimeShort(processedMeta?.mimeType ?? mimeType)}
+            {formatMimeShort(peekOriginal ? mimeType : processedMeta?.mimeType ?? mimeType)}
           </span>
           {processedMeta?.durationMs !== undefined && (
             <span className="text-accent font-semibold">

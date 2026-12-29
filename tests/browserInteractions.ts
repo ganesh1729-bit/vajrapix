@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import type { Page } from 'playwright-core';
 
 async function sendPng(page: Page, action: 'drop' | 'paste', portrait = false) {
-  await page.evaluate(async ({ kind, portrait }) => {
+  const filename = portrait ? 'IMG_' + '20260724_103320_'.repeat(10) + 'HDR.png' : 'dropped.png';
+  await page.evaluate(async ({ kind, portrait, filename }) => {
     const canvas = document.createElement('canvas');
     canvas.width = portrait ? 120 : 800;
     canvas.height = 400;
@@ -15,7 +16,7 @@ async function sendPng(page: Page, action: 'drop' | 'paste', portrait = false) {
     const png = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve));
     if (!png) throw Error('Unable to create PNG fixture');
     const data = new DataTransfer();
-    data.items.add(new File([png], 'dropped.png', { type: 'image/png' }));
+    data.items.add(new File([png], filename, { type: 'image/png' }));
     if (kind === 'paste') {
       document.body.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, clipboardData: data }));
     } else {
@@ -23,8 +24,8 @@ async function sendPng(page: Page, action: 'drop' | 'paste', portrait = false) {
         document.body.dispatchEvent(new DragEvent(event, { bubbles: true, dataTransfer: data }));
       }
     }
-  }, { kind: action, portrait });
-  const name = action === 'paste' ? 'pasted_screenshot.png' : 'dropped.png';
+  }, { kind: action, portrait, filename });
+  const name = action === 'paste' ? 'pasted_screenshot.png' : filename;
   await page.getByAltText(name, { exact: true }).waitFor();
   await page.locator('aside .terminal').first().waitFor();
 }
@@ -56,6 +57,9 @@ export async function checkInteractions(page: Page): Promise<void> {
     const size = await stage.boundingBox();
     assert(size && Math.abs(size.width / size.height - 0.3) < 0.01);
     assert(size.width < width / 2);
+    assert(await page.locator('span[title^="IMG_"]').first().evaluate(el =>
+      el.clientWidth < el.scrollWidth && getComputedStyle(el).textOverflow === 'ellipsis' &&
+      el.getBoundingClientRect().right <= window.innerWidth));
   }
   await page.setViewportSize({ width: 360, height: 800 });
   await page.getByRole('button', { name: 'Zoom out' }).click();
@@ -63,14 +67,7 @@ export async function checkInteractions(page: Page): Promise<void> {
   await checkWidth(page);
   await page.getByRole('button', { name: 'Summarize in Plain English' }).click();
   await page.getByText('Hide summary').waitFor();
-  const backdrops = new Set<string>();
-  for (const name of ['Paper Light', 'Checkerboard', 'Dark Matte']) {
-    const control = page.getByRole('button', { name, exact: true });
-    await control.click();
-    assert.equal(await control.getAttribute('aria-pressed'), 'true');
-    backdrops.add(await page.locator('.photo-stage').evaluate(el => getComputedStyle(el).background));
-  }
-  assert.equal(backdrops.size, 3);
+  assert.equal(await page.getByRole('group', { name: 'Canvas stage backdrop' }).count(), 0);
   await select('6', 'Vault');
   await page.getByLabel('Show password').click();
   await page.getByLabel('Hide password').click();
@@ -110,6 +107,15 @@ export async function checkInteractions(page: Page): Promise<void> {
       }] });
     }
   }
+  const hold = page.getByRole('button', { name: 'Hold Space peek' });
+  await hold.scrollIntoViewIfNeeded();
+  const pill = await hold.boundingBox();
+  assert(pill);
+  await session.send('Input.dispatchTouchEvent', { type: 'touchStart',
+    touchPoints: [{ x: pill.x + pill.width / 2, y: pill.y + pill.height / 2 }] });
+  await page.getByText('Original (Peek)', { exact: true }).waitFor();
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await handle.waitFor();
   await swipe(0.95, 0.25);
   assert.equal(await split.getAttribute('aria-pressed'), 'true');
   await split.click();
@@ -151,7 +157,10 @@ export async function checkInteractions(page: Page): Promise<void> {
   await page.getByRole('button', { name: /Corporate App Watermark/i }).click();
   const overlay = page.getByAltText('BITPLANE', { exact: true });
   await overlay.waitFor();
-  await page.locator('[aria-label^="Image preview."]').focus();
+  await split.click();
+  await split.focus();
+  const range = page.getByLabel('Percentage of processed output');
+  const position = await range.inputValue();
   await page.keyboard.down('Space');
   try {
     await page.getByText('Original (Peek)', { exact: true }).waitFor();
@@ -160,10 +169,26 @@ export async function checkInteractions(page: Page): Promise<void> {
     await page.keyboard.up('Space');
   }
   await overlay.waitFor();
+  assert.equal(await split.getAttribute('aria-pressed'), 'true');
+  assert.equal(await range.inputValue(), position);
+  const peek = page.getByRole('button', { name: 'Hold Space peek' });
+  await peek.hover();
+  await page.mouse.down();
+  await page.getByText('Original (Peek)', { exact: true }).waitFor();
+  await page.mouse.up();
+  await overlay.waitFor();
   await select('1', 'Inspector');
   await overlay.waitFor({ state: 'detached' });
   await sendPng(page, 'paste');
   assert.equal(await page.getByAltText('dropped.png', { exact: true }).count(), 0);
+  const tray = page.getByRole('region', { name: 'Previous images' });
+  await tray.getByRole('button', { name: 'Hide (1 image)' }).click();
+  assert(await tray.getByText('dropped.png').isHidden());
+  await tray.getByRole('button', { name: 'Show (1 image)' }).click();
+  await tray.getByText('dropped.png').click();
+  await page.getByAltText('dropped.png', { exact: true }).waitFor();
+  await tray.getByLabel('Remove pasted_screenshot.png').click();
+  assert.equal(await tray.count(), 0);
   await page.getByRole('button', { name: /^Clear( active image)?$/i }).click();
   await page.getByRole('button', { name: /choose image/i }).waitFor();
   assert.equal(await page.getByAltText('pasted_screenshot.png', { exact: true }).count(), 0);

@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { useWorkspaceStore } from '../src/store/useWorkspaceStore';
 import { imageEngine } from '../src/workers/workerClient';
+import * as browser from '../src/store/workspaceBrowser';
+import { createMockMetadata } from './fixtures/syntheticImages';
 import { pixelStats } from '../src/workers/pixelStats';
 
 const state = useWorkspaceStore.getState;
@@ -12,6 +14,7 @@ const pixels = {
 afterEach(() => {
   state().clearImage();
   useWorkspaceStore.setState(useWorkspaceStore.getInitialState());
+  vi.restoreAllMocks();
 });
 
 it('counts all three channels independently and flags transparency', () => {
@@ -53,4 +56,71 @@ it('revokes derived URLs on replacement and tool switches', () => {
   expect(revoke).toHaveBeenCalledWith(first);
   expect(revoke).toHaveBeenCalledWith(second);
   expect(state().processedMeta).toBeNull();
+});
+
+function session() {
+  vi.spyOn(browser, 'readImageDimensionsFromUrl').mockResolvedValue({ width: 20, height: 40 });
+  const inspect = vi.spyOn(imageEngine, 'inspectImage').mockImplementation(async (_, filename = '') => ({
+    filename, sha256: '', metadata: createMockMetadata(), optical: {
+      focalLengthMm: null, focalLength35mm: null, digitalZoomRatio: null, lensModel: null,
+      aperture: null, exposureTime: null, iso: null, estimatedCropFactor: null,
+      hasEmbeddedDepthMap: false, depthMapSource: 'none', notes: [],
+    },
+    risk: { level: 'safe', score: 0, findings: [], summary: '' },
+    evidence: { aiMarkers: [], filenameLeaks: [], anatomy: [] },
+  }));
+  const revoke = vi.spyOn(URL, 'revokeObjectURL');
+  const load = (name: string) => state().loadImageFile(new File([name], name, { type: 'image/jpeg' }));
+  return { inspect, revoke, load };
+}
+
+it('moves URL ownership on selection, re-inspects and revokes removed and cleared cards once', async () => {
+  const { load, inspect, revoke } = session();
+  await load('a');
+  const a = state().previewUrl!;
+  expect(state().history).toHaveLength(0);
+  await load('b');
+  const b = state().previewUrl!;
+  await load('c');
+  const c = state().previewUrl!;
+  expect(state().history.map(x => x.name)).toEqual(['b', 'a']);
+  await state().selectImage(a);
+  expect(state().history.map(x => x.name)).toEqual(['c', 'b']);
+  expect(state().inspectResult?.filename).toBe('a');
+  expect(state().file?.name).toBe('a');
+  expect(inspect).toHaveBeenCalledTimes(4);
+  expect(revoke).not.toHaveBeenCalled();
+  state().removeImage(b);
+  state().removeImage(b);
+  expect(revoke.mock.calls).toEqual([[b]]);
+  state().clearImage();
+  expect(revoke.mock.calls).toEqual([[b], [a], [c]]);
+  expect(state().history).toEqual([]);
+});
+
+it('limits recent images to ten and rejects stale selection results', async () => {
+  const { load, revoke } = session();
+  await load('0');
+  const oldest = state().previewUrl;
+  for (let i = 1; i <= 10; i++) await load(String(i));
+  expect(state().history).toHaveLength(9);
+  expect(revoke).toHaveBeenCalledWith(oldest);
+  const [a, b] = state().history;
+  await Promise.all([state().selectImage(a!.previewUrl), state().selectImage(b!.previewUrl)]);
+  expect(state().inspectResult?.filename).toBe(b!.name);
+  expect(state().history).toHaveLength(9);
+  expect(state().history[0]?.previewUrl).toBe(a!.previewUrl);
+});
+
+it('recovers the last working image on inspection failure and excludes decrypted originals', async () => {
+  const { load, inspect, revoke } = session();
+  await state().loadImageBuffer(new ArrayBuffer(1), 'private', 'image/png', true);
+  const secret = state().previewUrl;
+  await load('valid');
+  expect(revoke).toHaveBeenCalledWith(secret);
+  expect(state().history).toHaveLength(0);
+  inspect.mockRejectedValueOnce(new Error('corrupt'));
+  await load('broken');
+  expect(state().name).toBe('valid');
+  expect(state().error).toContain('corrupt');
 });

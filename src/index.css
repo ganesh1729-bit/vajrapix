@@ -169,18 +169,6 @@ button svg { flex-shrink: 0; }
 [data-theme="dark"] header img, [data-theme="dark"] .specimen img { filter: invert(1) hue-rotate(180deg); }
 .terminal.status-line { border-radius: 0 0 10px 10px; }
 
-/* ── Transparency Checkerboard Stage Backdrop ── */
-.stage-checkerboard {
-  background-color: var(--checker-b);
-  background-image: conic-gradient(
-    var(--checker-a) 90deg,
-    var(--checker-b) 90deg 180deg,
-    var(--checker-a) 180deg 270deg,
-    var(--checker-b) 270deg
-  );
-  background-size: 20px 20px;
-}
-
 /* ── Tactile Range Slider ── */
 input[type="range"].tactile-range {
   -webkit-appearance: none;

@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { FileCode, FileLock2, Image, Vault } from 'lucide-react';
 import { imageEngine, isPrfSupported } from '../../workers/workerClient';
-import { useWorkspaceStore } from '../../store/useWorkspaceStore';
+import { CoverPicker } from './CoverPicker';
+import { useWorkspaceStore, workspaceGuard } from '../../store/useWorkspaceStore';
 import { button, describe, download, field, primary, Secret, terminal } from './common';
 import { pdfPasswordError } from '../../utils/pdfPassword';
 import { htmlExportError, seal, type Format, type Output } from './seal';
@@ -17,9 +18,10 @@ function Keypair() {
   const [keys, setKeys] = useState<Awaited<ReturnType<typeof imageEngine.generateKeys>>>();
   const [busy, setBusy] = useState(false);
   async function generate() {
+    const current = workspaceGuard();
     setBusy(true);
-    try { setKeys(await imageEngine.generateKeys()); }
-    catch { useWorkspaceStore.getState().setError('X25519 key generation failed. Try a newer browser.'); }
+    try { const result = await imageEngine.generateKeys(); if (current()) setKeys(result); }
+    catch { if (current()) useWorkspaceStore.getState().setError('X25519 key generation failed. Try a newer browser.'); }
     finally { setBusy(false); }
   }
   return <details className="space-y-2">
@@ -44,23 +46,27 @@ export function LockPanel() {
   const [clean, sanitize] = useState(true);
   const [cover, setCover] = useState<File>();
   const [result, finish] = useState<Output>();
-  const { setLoading, setError, isLoading, originalBuffer, mimeType } = useWorkspaceStore();
+  const { setLoading, setError, isLoading, mimeType } = useWorkspaceStore();
   const validationError = format === 'pdf' && password
     ? pdfPasswordError(password) : htmlExportError(format, clean, mimeType);
   const native = format === 'vj' || format === 'vj.png';
   useEffect(() => { void isPrfSupported().then(support, () => support(false)); }, []);
+  const changeCover = useCallback((file?: File) => { setCover(file); finish(undefined); }, []);
   async function lock() {
-    if (validationError) return;
+    if (validationError || (format === 'vj.png' && !cover)) return;
+    const current = workspaceGuard();
     setError(null);
     setLoading(true, 'Sealing locally…');
     try {
-      finish(await seal(format, password, preset, bio, recipient.trim(), clean, cover));
+      const output = await seal(format, password, preset, bio, recipient.trim(), clean, cover);
+      if (!current()) return;
+      finish(output);
       change('');
     } catch (err) {
-      if (useWorkspaceStore.getState().originalBuffer === originalBuffer)
+      if (current())
         setError(err instanceof Error ? err.message : 'Could not seal the image.');
     } finally {
-      if (useWorkspaceStore.getState().originalBuffer === originalBuffer) setLoading(false);
+      if (current()) setLoading(false);
     }
   }
   async function share(file: File) {
@@ -82,10 +88,7 @@ export function LockPanel() {
           <span className="mt-1 block">{label}</span><span className="block text-xs font-normal text-ink-secondary">{hint}</span>
         </button>)}
       </div>
-      {format === 'vj.png' && <label data-cover="" className="block text-xs">
-        The blurred cover reveals colors and shapes. Choose a different image to hide them.
-        <input className={field} type="file" accept="image/*" onChange={e => setCover(e.target.files?.[0])} />
-      </label>}
+      {format === 'vj.png' && <CoverPicker change={changeCover} />}
       <Secret label="Passphrase" value={password} change={change} creating />
       {format !== 'pdf' && <div className="flex flex-wrap items-center gap-2">
         <span className="font-mono text-xs">Argon2id</span>
@@ -107,7 +110,7 @@ export function LockPanel() {
       <label className="flex items-center gap-2"><input type="checkbox" checked={clean}
         onChange={e => sanitize(e.target.checked)} />Sanitize pixels before locking</label>
       {validationError && <p role="alert" className="text-xs text-danger">{validationError}</p>}
-      <button className={primary + ' w-full'} disabled={!password || !!validationError || isLoading}>{isLoading ? 'Sealing…' : 'Lock image'}</button>
+      <button className={primary + ' w-full'} disabled={!password || (format === 'vj.png' && !cover) || !!validationError || isLoading}>{isLoading ? 'Sealing…' : 'Lock image'}</button>
     </fieldset>
     {result && <div className="mt-4 space-y-3" role="status">
       <div className={terminal}>

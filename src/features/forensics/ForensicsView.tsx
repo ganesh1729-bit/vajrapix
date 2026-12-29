@@ -1,3 +1,4 @@
+import { DistancePanel } from './DistancePanel';
 import { SharePhoto } from '../../components/common/SharePhoto';
 import { Download, RotateCcw, ScanEye, Loader2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -13,7 +14,21 @@ import { imageEngine, terminateImageWorker } from '../../workers/workerClient';
 import { FilterControls } from './FilterControls';
 import { ForensicPresets, type ForensicPreset } from './ForensicPresets';
 
+
 export function ForensicsView() {
+  const [measure, toggle] = useState(false);
+  const { isLoading, clearProcessedOutput } = useWorkspaceStore();
+  return <div className="space-y-3">
+    <div className="grid grid-cols-2 gap-2">
+      {['Filters','Distance Estimator'].map((label,i) => <ActionButton key={label} disabled={isLoading}
+        variant={measure === !!i ? 'primary' : 'secondary'}
+        onClick={() => { if (measure !== !!i) { clearProcessedOutput(); toggle(!!i); } }}>{label}</ActionButton>)}
+    </div>
+    {measure ? <DistancePanel /> : <Filters />}
+  </div>;
+}
+
+function Filters() {
   const name = useWorkspaceStore((s) => s.name);
   const ensureRawPixels = useWorkspaceStore((s) => s.ensureRawPixels);
   const setProcessedOutput = useWorkspaceStore((s) => s.setProcessedOutput);

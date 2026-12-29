@@ -1,3 +1,4 @@
+import { BatchDialog } from './BatchDialog';
 import { Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
@@ -21,6 +22,9 @@ export function GlobalDropOverlay() {
   const loadImageFile = useWorkspaceStore((s) => s.loadImageFile);
   const showToast = useWorkspaceStore((s) => s.showToast);
   const setError = useWorkspaceStore((s) => s.setError);
+  const batchId = useWorkspaceStore(s => s.batchId);
+  const batch = useWorkspaceStore(s => s.batch);
+  const setBatch = useWorkspaceStore(s => s.setBatch);
   const [isDragging, setIsDragging] = useState(false);
   const depthRef = useRef(0);
 
@@ -50,6 +54,10 @@ export function GlobalDropOverlay() {
       depthRef.current = 0;
       setIsDragging(false);
 
+      if (e.dataTransfer && e.dataTransfer.files.length > 1) {
+        setBatch(Array.from(e.dataTransfer.files));
+        return;
+      }
       const file = e.dataTransfer?.files?.[0];
       if (!file) return;
       if (!acceptsFile(file)) {
@@ -102,8 +110,9 @@ export function GlobalDropOverlay() {
       window.removeEventListener('drop', onDrop);
       window.removeEventListener('paste', onPaste);
     };
-  }, [loadImageFile, showToast, setError]);
+  }, [loadImageFile, showToast, setError, setBatch]);
 
+  if (batch.length) return <BatchDialog key={batchId} files={batch} close={() => setBatch([])} />;
   if (!isDragging) return null;
 
   return (
@@ -117,7 +126,7 @@ export function GlobalDropOverlay() {
         </span>
         <div className="space-y-1">
           <p className="text-lg font-semibold tracking-tight text-ink-primary">
-            Drop image to analyze locally
+            Drop images to process locally
           </p>
           <p className="tabular-mono text-xs text-ink-secondary">
             0 B uploaded · Processed in browser memory only
@@ -137,8 +146,10 @@ export function Dropzone({ className = '', children, triggerRef }: DropzoneProps
   const setError = useWorkspaceStore((s) => s.setError);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const files = Array.from(e.target.files ?? []);
+    const file = files[0];
     e.target.value = '';
+    if (files.length > 1) return useWorkspaceStore.getState().setBatch(files);
     if (!file) return;
     if (!acceptsFile(file)) {
       setError('Unsupported file type. Select a PNG, JPEG, WebP, GIF, BMP image, or .vj vault.');
@@ -149,13 +160,15 @@ export function Dropzone({ className = '', children, triggerRef }: DropzoneProps
 
   return (
     <>
-      <input ref={inputRef} type="file" hidden
+      <input ref={inputRef} type="file" multiple hidden
         accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,.vj"
         onChange={handleChange} />
       <button ref={triggerRef} type="button" onClick={() => inputRef.current?.click()}
         className={`min-h-10 items-center justify-center rounded-control border border-border-ink px-4 py-2 text-sm font-semibold ${className}`}>
         {children ?? 'Choose image'}
       </button>
+      {children !== 'Change Image' && <button type="button" className="min-h-10 rounded-control border border-border-subtle bg-surface-2 px-3 text-sm font-semibold"
+        title="Select two or more images for a local ZIP" onClick={() => inputRef.current?.click()}>Batch</button>}
     </>
   );
 }

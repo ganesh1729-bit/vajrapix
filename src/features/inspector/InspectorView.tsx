@@ -26,6 +26,24 @@ export function InspectorView() {
     <>
       <RiskSummaryCard report={report} onStripClick={() => setActiveTab('sanitizer')} />
       {report.metadata.thumbnail && <LeakedThumbnailBox thumbnail={report.metadata.thumbnail} />}
+      <section className="terminal space-y-2">
+        <h2 className="font-bold text-signal">Optical metadata</h2>
+        <dl className="grid grid-cols-2 gap-2">
+          {Object.entries({
+            'Focal length (mm)': report.optical.focalLengthMm,
+            '35 mm equivalent (mm)': report.optical.focalLength35mm,
+            'Estimated crop (×)': report.optical.estimatedCropFactor?.toFixed(2),
+            'Digital zoom (×)': report.optical.digitalZoomRatio,
+            Lens: report.optical.lensModel, 'Aperture (f/)': report.optical.aperture,
+            'Shutter (s)': report.optical.exposureTime, ISO: report.optical.iso,
+          }).map(([label,value]) => <div key={label}><dt>{label}</dt>
+            <dd className="break-words text-value">{value ?? '—'}</dd></div>)}
+        </dl>
+        <span className="inline-block rounded-control border px-2 py-1">
+          Depth · {report.optical.depthMapSource === 'gdepth-xmp' ? 'Android GDepth marker'
+            : report.optical.hasEmbeddedDepthMap ? 'Apple Portrait marker' : 'No marker detected'}
+        </span>
+      </section>
       <BinaryChunksPanel report={report} />
       <MetadataTable metadata={report.metadata} source={source} />
       <div className="flex flex-wrap items-center gap-2">

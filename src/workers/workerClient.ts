@@ -1,3 +1,4 @@
+import type { BatchProgress } from '../types/v2';
 export { derivePrfKey, registerPasskeyForVault, isPrfSupported } from '../core/vault/webauthnPrf';
 export { ARGON2_PRESETS } from '../core/vault/argon2';
 import type { ConversionOptions, ConversionResult } from '../types/image';
@@ -76,7 +77,19 @@ function clonePixelsForTransfer(pixels: RawPixelBuffer): RawPixelBuffer {
   };
 }
 
+type Args<K extends keyof ImageWorkerApi> = Parameters<ImageWorkerApi[K]>;
+
 export const imageEngine = {
+  compressImage: (...args: Args<'compressImage'>) => request(w => w.compressImage(...args)),
+  applyRedaction: (...args: Args<'applyRedaction'>) => request(w => w.applyRedaction(...args)),
+  analyzeOpticalMetadata: (...args: Args<'analyzeOpticalMetadata'>) => request(w => w.analyzeOpticalMetadata(...args)),
+  estimateSubjectDistance: (...args: Args<'estimateSubjectDistance'>) => request(w => w.estimateSubjectDistance(...args)),
+  distancePresets: () => request(w => w.distancePresets()),
+  generateBrandedVaultCoverPng: () => request(w => w.generateBrandedVaultCoverPng()),
+  blurCover: (buffer: ArrayBuffer) => request(w => w.blurCover(buffer)),
+  runBatchPipeline: (entries: Args<'runBatchPipeline'>[0], options: Args<'runBatchPipeline'>[1],
+    progress: (value: BatchProgress) => void) =>
+    request(w => w.runBatchPipeline(entries, options, Comlink.proxy(progress))),
   generateKeys: () => request(w => w.generateKeys()),
   inspectVjHeader: (input: Parameters<ImageWorkerApi['inspectVjHeader']>[0]) => request(w => w.inspectVjHeader(input)),
   lockToVj: (input: Parameters<ImageWorkerApi['lockToVj']>[0]) => request(w => w.lockToVj(input)),

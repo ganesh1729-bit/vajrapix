@@ -1,3 +1,4 @@
+import { RedactPanel } from './RedactPanel';
 import { Eraser, Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import { useLiveExport } from '../../components/common/useLiveExport';
@@ -8,7 +9,25 @@ import { downloadBlob, formatBytes } from '../../utils/format';
 import { CleanProofReport } from './CleanProofReport';
 import { PresetSelector } from './PresetSelector';
 
+import { ActionButton } from '../../components/common/ActionButton';
+import { useWorkspaceStore } from '../../store/useWorkspaceStore';
+
 export function SanitizerView() {
+  const report = useWorkspaceStore(s => s.redaction);
+  const clear = useWorkspaceStore(s => s.clearProcessedOutput);
+  const loading = useWorkspaceStore(s => s.isLoading);
+  const [editing, toggle] = useState(!!report);
+  return <div className="space-y-3">
+    <div className="grid grid-cols-2 gap-2">
+      {['Sanitize','Redact Pixels'].map((label,i) => <ActionButton disabled={loading} key={label}
+        variant={editing === !!i ? 'primary' : 'secondary'}
+        onClick={() => { if (editing !== !!i) { clear(); toggle(!!i); } }}>{label}</ActionButton>)}
+    </div>
+    {editing ? <RedactPanel /> : <CleanPanel />}
+  </div>;
+}
+
+function CleanPanel() {
   const [selectedPresetId, setSelectedPresetId] = useState<PresetId | 'custom'>('whatsapp-doc');
   const [options, setOptions] = useState<SanitizeOptions>(
     () => getPresetById('whatsapp-doc').options

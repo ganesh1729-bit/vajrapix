@@ -1,3 +1,4 @@
+import { CompressPanel } from './CompressPanel';
 import { DEFAULT_MATTE } from '../../core/sanitizer/presets';
 import { useState } from 'react';
 import { ArrowRightLeft, Download, Loader2 } from 'lucide-react';
@@ -19,7 +20,22 @@ const formats = [
 ] as const;
 const sizes = [16, 32, 48, 64, 128, 256].map(size => ({ value: String(size), label: size + ' × ' + size }));
 
+
 export function ConvertView() {
+  const [compress, toggle] = useState(false);
+  const clear = useWorkspaceStore(s => s.clearProcessedOutput);
+  const loading = useWorkspaceStore(s => s.isLoading);
+  return <div className="space-y-3">
+    <div className="grid grid-cols-2 gap-2">
+      {['Convert', 'Compress'].map((label, i) => <ActionButton disabled={loading} key={label}
+        variant={compress === !!i ? 'primary' : 'secondary'} aria-pressed={compress === !!i}
+        onClick={() => { if (compress !== !!i) { clear(); toggle(!!i); } }}>{label}</ActionButton>)}
+    </div>
+    {compress ? <CompressPanel /> : <Conversion />}
+  </div>;
+}
+
+function Conversion() {
   const original = useWorkspaceStore(s => s.mimeType);
   const dimensions = useWorkspaceStore(s => s.dimensions);
   const [options, setOptions] = useState<ConversionOptions>({

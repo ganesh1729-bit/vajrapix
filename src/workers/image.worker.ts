@@ -1,3 +1,6 @@
+import { v2 } from './v2';
+import { redactPixels } from '../core/redaction/redactPixels';
+import type { RedactionStroke, OpticalMetadataReport } from '../types/v2';
 import { vaultApi } from './vaultApi';
 import type { ConversionOptions, ConversionResult } from '../types/image';
 import { convertImage } from '../core/sanitizer/convert';
@@ -43,7 +46,7 @@ import { applyEla } from '../core/forensics/ela';
 import { encodeExactPng, decodeExactPng } from '../core/watermark/exactPng';
 import { pixelStats } from './pixelStats';
 
-export type InspectResponse = InspectResult;
+export type InspectResponse = InspectResult & { optical: OpticalMetadataReport };
 
 async function decode(buffer: ArrayBuffer) {
   return decodeExactPng(buffer) ?? decodeImageToRawPixels(buffer);
@@ -56,6 +59,12 @@ export interface SanitizeResponse {
 
 const workerApi = {
   ...vaultApi,
+  ...v2,
+  async applyRedaction(buffer: ArrayBuffer, strokes: RedactionStroke[]) {
+    const { pixels, report } = redactPixels(await decode(buffer), strokes);
+    const bytes = encodeExactPng(pixels);
+    return Comlink.transfer({ bytes, report }, [bytes]);
+  },
   async inspectImage(buffer: ArrayBuffer, filename = ''): Promise<InspectResponse> {
     const [metadata, digest] = await Promise.all([
       parseImageMetadata(buffer),
@@ -64,7 +73,7 @@ const workerApi = {
     const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
     const evidence = buildEvidence(buffer, filename, metadata);
     const risk = scorePrivacyRisk(metadata);
-    const report: InspectResult = { metadata, risk, evidence, sha256, filename };
+    const report: InspectResponse = { optical: v2.analyzeOpticalMetadata(metadata, buffer), metadata, risk, evidence, sha256, filename };
     try {
       report.stats = pixelStats(await decode(buffer));
     } catch {

@@ -41,6 +41,8 @@ export default defineConfig({
     format: 'es',
   },
   build: {
+    // Keep small bundled fonts on the same origin under the strict CSP.
+    assetsInlineLimit: 0,
     target: 'es2022',
   },
 });

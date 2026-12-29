@@ -1,3 +1,4 @@
+import type { RedactionReport } from '../types/v2';
 import { VJ_SIGNATURE, type VaultInspectHeaderResult } from '../types/vault';
 import {
   THEME_STORAGE_KEY, readImageDimensionsFromUrl, readInitialTab, readInitialTheme,
@@ -32,6 +33,15 @@ export interface ToastMessage {
 
 let toastSeq = 1;
 let loadGeneration = 0;
+let tabGeneration = 0;
+
+export function workspaceGuard() {
+  const tab = tabGeneration;
+  const read = readGeneration;
+  const load = loadGeneration;
+  return () => read === readGeneration && tab === tabGeneration && load === loadGeneration;
+}
+
 let readGeneration = 0;
 let unlockGeneration = 0;
 
@@ -53,6 +63,10 @@ export function beginFileLaunch() {
 let decoding: Promise<RawPixelBuffer> | undefined;
 
 interface WorkspaceState {
+  batchId: number;
+  batch: File[];
+  setBatch: (files: File[]) => void;
+  redaction: RedactionReport | null;
   vault: { bytes: ArrayBuffer; info: VaultInspectHeaderResult } | null;
   decrypted: boolean;
   revision: number;
@@ -84,7 +98,7 @@ interface WorkspaceState {
 
   // Actions
   loadImageFile: (file: File) => Promise<void>;
-  loadImageBuffer: (buffer: ArrayBuffer, name: string, mimeType: string, decrypted?: boolean) => Promise<void>;
+  loadImageBuffer: (buffer: ArrayBuffer, name: string, mimeType: string, decrypted?: boolean, redaction?: RedactionReport) => Promise<void>;
   clearImage: () => void;
   setActiveTab: (tab: WorkspaceTab) => void;
   setTheme: (theme: ThemeMode) => void;
@@ -104,7 +118,10 @@ const initialTheme = readInitialTheme();
 syncThemeAttribute(initialTheme);
 
 export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
-  revision: 0, vault: null, decrypted: false,
+  batch: [],
+  batchId: 0,
+  setBatch: files => set(state => ({ batch: files, batchId: state.batchId + 1 })),
+  redaction: null, revision: 0, vault: null, decrypted: false,
   file: null,
   name: '',
   mimeType: '',
@@ -130,6 +147,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   async loadImageFile(file: File): Promise<void> {
     cancelUnlock();
+    set({ batch: [] });
     const ticket = ++readGeneration;
     try {
       set({ isLoading: true, loadingLabel: 'Reading file locally…', error: null });
@@ -163,7 +181,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     }
   },
 
-  async loadImageBuffer(buffer: ArrayBuffer, name: string, mimeType: string, decrypted = false): Promise<void> {
+  async loadImageBuffer(buffer: ArrayBuffer, name: string, mimeType: string, decrypted = false, redaction: RedactionReport | null = null): Promise<void> {
     cancelUnlock();
     ++readGeneration;
     decoding = undefined;
@@ -177,7 +195,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     const previewUrl = URL.createObjectURL(blob);
 
     set({
-      toast: null, vault: null, decrypted,
+      batch: [], redaction, toast: null, vault: null, decrypted,
       file: null,
       name,
       mimeType: mimeType || 'image/png',
@@ -242,7 +260,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     revokeUrl(prev.processedUrl);
     set({
       file: null,
-      toast: null, vault: null, decrypted: false,
+      batch: [], redaction: null, toast: null, vault: null, decrypted: false,
       name: '',
       mimeType: '',
       sizeBytes: 0,
@@ -263,6 +281,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   setActiveTab(tab: WorkspaceTab): void {
     syncTabQueryParam(tab);
     if (tab === get().activeTab) return;
+    ++tabGeneration;
     cancelUnlock();
     const { inspectResult, isLoading } = get();
     if ((inspectResult || get().vault) && isLoading) {
@@ -272,7 +291,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       terminateImageWorker();
     }
     get().clearProcessedOutput();
-    set({ activeTab: tab, ...((inspectResult || get().vault) && { isLoading: false, loadingLabel: '', error: null }) });
+    set({ batch: [], activeTab: tab, ...((inspectResult || get().vault) && { isLoading: false, loadingLabel: '', error: null }) });
   },
 
   setTheme(theme: ThemeMode): void {

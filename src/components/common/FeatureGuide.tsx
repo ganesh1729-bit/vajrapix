@@ -4,11 +4,11 @@ import { copyTextToClipboard } from '../../utils/format';
 import { ActionButton } from './ActionButton';
 
 const tools = [
-  ['Inspector', 'Photo', 'Scan', 'EXIF / DQT / GPS', 'Open a photo in Inspector.', 'Expand the tags to check what it reveals.'],
-  ['Sanitizer', '5 tags', 'Strip', '0 tags verified', 'Choose a preset or custom size.', 'Check Clean Proof and download the image.'],
-  ['Forensics', 'Pixels', 'Bit 0 / ELA', 'Hidden detail', 'Pick a bit plane or error level analysis.', 'Compare the reveal and export a snapshot.'],
+  ['Inspector', 'Photo', 'Scan', 'EXIF / DQT / GPS', 'Open a photo in Inspector.', 'Check optical data and depth markers.'],
+  ['Sanitizer', '5 tags', 'Strip', '0 tags verified', 'Redact pixels or choose a cleaning preset.', 'Check Clean Proof and download the image.'],
+  ['Forensics', 'Pixels', 'Bit 0 / ELA', 'Hidden detail', 'Estimate distance or inspect pixel changes.', 'Compare the reveal and export a snapshot.'],
   ['Watermark', 'Photo', 'Logo / bits', 'Marked PNG', 'Add text, a logo or a hidden message.', 'Save as PNG to preserve hidden bits.'],
-  ['Convert', '.jpg', 'Re-encode', '.png .webp .ico', 'Choose the target format and size.', 'Review the preview and download the file.'],
+  ['Convert', '.jpg', 'Re-encode', '.png .webp .ico', 'Convert or compress to a target size.', 'Drop multiple images for a Batch ZIP.'],
   ['Vault', 'Photo', 'Lock', '.vj / PNG / HTML / PDF', 'Choose protection and download the locked file.', 'Drop a .vj or .vj.png here to unlock it.'],
 ] as const;
 

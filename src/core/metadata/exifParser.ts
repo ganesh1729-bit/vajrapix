@@ -76,6 +76,9 @@ const SENSITIVE_KEYS = new Set([
 function detectFormat(bytes: Uint8Array): ImageContainerFormat {
   if (isPng(bytes)) return 'png';
   if (isJpeg(bytes)) return 'jpeg';
+  const signature = String.fromCharCode(...bytes.subarray(0, 6));
+  if (signature === 'GIF87a' || signature === 'GIF89a') return 'gif';
+  if (signature.startsWith('BM') && bytes.length >= 14) return 'bmp';
   if (
     bytes.length >= 12 &&
     bytes[0] === 0x52 && // R

@@ -21,7 +21,7 @@ const patterns = [
 ] as const;
 
 function mask(kind: PiiKind, value: string) {
-  if (kind === 'email') return value[0] + '•••' + value.slice(value.indexOf('@'));
+  if (kind === 'email') return value[0] + '•••@•••';
   if (kind === 'phone') {
     const digits = value.replace(/\D/g, '');
     return (value.startsWith('+91') ? '+91 ' : '') + '••••••' + digits.slice(-4);
@@ -84,6 +84,12 @@ async function recognize(blob: Blob, modelId: string, boxes: PiiDetectionBox[], 
       logger: event => emit?.({ task, modelId, status: event.status.includes('traineddata') ? 'downloading' : 'loading',
         message: event.status, progress: event.progress * 100 }),
     }).then(resolve, reject);
+  }).catch(() => {
+    // v7 does not expose the nested worker handle until initialization succeeds.
+    // Signal the client to retire its owning worker, including all child workers.
+    const error = new Error('OCR could not load. Check the English language download.');
+    error.name = 'OcrInitializationError';
+    throw error;
   });
   try {
     const { data } = await worker.recognize(blob, {}, { blocks: true });
@@ -102,9 +108,9 @@ export async function runPiiScan(input: ImageInput, options: ScanOptions = {}, e
   const start = performance.now();
   const boxes: PiiDetectionBox[] = [], modelIds: string[] = [];
   let backend: PiiScanResult['backend'] = 'wasm';
-  let image;
+  // Decode EXIF orientation once, in the same coordinate space as the canvas.
+  const image = await toRawImage(input);
   if (options.vision !== false) {
-    image = await toRawImage(input);
     const vision = await getPipeline('pii-vision', options, emit);
     modelIds.push(vision.modelId);
     backend = vision.backend;
@@ -122,8 +128,7 @@ export async function runPiiScan(input: ImageInput, options: ScanOptions = {}, e
   if (options.ocr !== false) {
     const { model } = await resolveModel('pii-ocr', options);
     modelIds.push(model.modelId);
-    const blob: Blob = image || !(input instanceof ArrayBuffer)
-      ? await (image ?? await toRawImage(input)).toBlob('image/png') : new Blob([input]);
+    const blob = await image.toBlob('image/png');
     try {
       await recognize(blob, model.modelId, boxes, emit);
     } catch (error) {

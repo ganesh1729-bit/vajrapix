@@ -17,6 +17,12 @@ export function ViewportFooter({ name, peekOriginal, showSplit }: {
   const cancel = useWorkspaceStore((s) => s.resetWorker);
   return (
     <div className="image-footer flex flex-wrap items-center gap-2 rounded-table border border-border-ink bg-surface-1 px-2 py-2 text-[11px] text-ink-secondary">
+      {processedUrl && processedMeta?.label === 'AI depth' && !peekOriginal &&
+        <div className="flex basis-full items-center gap-2 font-mono" aria-label="Relative depth">
+          Far <span className="h-2 flex-1 rounded-full" aria-hidden="true"
+            style={{ background: 'linear-gradient(to right,#000004,#1f0c48,#550f6d,#88226a,#ba3655,#e35933,#f98c0a,#f9c932,#fcffa4)' }} />
+          → Near
+        </div>}
       {/* Active View Label */}
       {processedUrl && !isLoading && (
         <div className="inline-flex basis-full items-center gap-1.5 rounded-control border border-border-ink bg-surface-1 pl-2.5 pr-1.5 py-0.5 text-[11px] font-semibold text-ink-primary">

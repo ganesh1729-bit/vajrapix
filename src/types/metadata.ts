@@ -1,6 +1,6 @@
 export type RiskLevel = 'safe' | 'caution' | 'high';
 
-export type ImageContainerFormat = 'png' | 'jpeg' | 'webp' | 'unknown';
+export type ImageContainerFormat = 'png' | 'jpeg' | 'webp' | 'gif' | 'bmp' | 'unknown';
 
 export type MetadataCategory =
   | 'device'

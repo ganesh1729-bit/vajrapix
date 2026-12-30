@@ -4,19 +4,20 @@ import { evaluateDetection, runAiDetection } from '../src/core/ai/aiImageDetecto
 import { normalizeDepth, runDepthEstimation, sampleRelativeDepth } from '../src/core/ai/depthEstimator';
 import { extractPii, piiBoxesToRedactionStrokes, runPiiScan } from '../src/core/ai/piiDetector';
 import {
-  clearModelCache, disposeAllPipelines, getCacheStatus, getCapabilities, resolveModel,
+  clearModelCache, disposeAllPipelines, getCapabilities, resolveModel,
 } from '../src/core/ai/runtime';
 import { redactPixels } from '../src/core/redaction/redactPixels';
 import { aiEngine } from '../src/workers/aiWorkerClient';
+import { buildEvidence } from '../src/core/metadata/evidence';
+import { createMockMetadata } from './fixtures/syntheticImages';
 
 const mocks = vi.hoisted(() => ({
   dispose: vi.fn(), pipeline: vi.fn(), recognize: vi.fn(), terminate: vi.fn(),
-  cached: vi.fn(), clear: vi.fn(),
+  clear: vi.fn(),
 }));
 
 vi.mock('@huggingface/transformers', () => ({
   env: {}, LogLevel: { WARNING: 2 },
-  ModelRegistry: { is_pipeline_cached: mocks.cached, clear_pipeline_cache: mocks.clear },
   Tensor: class {
     constructor(public type: string, public data: Float32Array, public dims: number[]) {}
     dispose() {}
@@ -37,8 +38,6 @@ vi.mock('tesseract.js', () => ({
 }));
 
 beforeEach(() => {
-  mocks.cached.mockResolvedValue(true);
-  mocks.clear.mockResolvedValue({ filesDeleted: 2, filesCached: 2 });
   mocks.pipeline.mockImplementation(async (task, _model, options) => {
     options.progress_callback({ status: 'progress_total', progress: 50, loaded: 10, total: 20 });
     return Object.assign(async () => {
@@ -128,6 +127,15 @@ it('requires shader-f16 and survives an adapter rejection', async () => {
   expect((await getCapabilities()).backend).toBe('webgpu');
 });
 
+it('retries failed GPU initialization once with the WASM model precision', async () => {
+  vi.stubGlobal('navigator', { gpu: { requestAdapter: async () => ({ features: new Set(['shader-f16']) }) } });
+  mocks.pipeline.mockRejectedValueOnce(new Error('GPU unavailable'));
+  expect((await runDepthEstimation(pixels)).backend).toBe('wasm');
+  expect((await runDepthEstimation(pixels)).backend).toBe('wasm');
+  expect(mocks.pipeline.mock.calls.map(call => [call[2].device, call[2].dtype]))
+    .toEqual([['webgpu', 'fp16'], ['wasm', 'q8']]);
+});
+
 it('permits only bodyless trusted model requests', async () => {
   const fetch = vi.fn().mockResolvedValue(new Response());
   vi.stubGlobal('fetch', fetch);
@@ -153,7 +161,10 @@ it('streams aggregate progress, reuses the classifier and disposes before deleti
     expect(boosted.caveats.join(' ')).toMatch(/HDR.*JPEG/);
   }
   expect(mocks.pipeline).toHaveBeenCalledTimes(1);
-  expect((await getCacheStatus('ai-detect', options)).cached).toBe(true);
+  vi.stubGlobal('caches', { open: async () => ({
+    keys: async () => [new Request('https://huggingface.co/' + result.modelId + '/resolve/main/config.json')],
+    delete: mocks.clear.mockResolvedValue(true),
+  }) });
   await clearModelCache('ai-detect', options);
   expect(mocks.dispose).toHaveBeenCalledBefore(mocks.clear);
 });
@@ -174,6 +185,22 @@ it('keeps unknown labels and generic provenance neutral', () => {
   expect(score('LABEL_0').aiProbability).toBe(0.5);
 });
 
+it('ignores generator names in descriptive fields while retaining software evidence', () => {
+  const scores = [{ label: 'fake', score: 0.2 }, { label: 'real', score: 0.8 }];
+  const metadata = createMockMetadata({
+    entries: [{ key: 'Title', label: 'Title', category: 'other', value: 'Firefly at dusk', isSensitive: false }],
+    rawTags: { Description: 'Illustration about Stable Diffusion' },
+    binaryChunks: [{ type: 'tEXt', offset: 0, length: 20, isPrivacyMetadata: true,
+      preview: 'Description: Midjourney and ComfyUI' }],
+  });
+  const markers = buildEvidence(new ArrayBuffer(20), 'insect.png', metadata).aiMarkers;
+  const result = evaluateDetection(scores, { metadata, markers });
+  expect(result.aiProbability).toBeCloseTo(0.2);
+  expect(result.verdict).toBe('likely-camera');
+  metadata.software = 'Adobe Firefly';
+  expect(evaluateDetection(scores, { metadata }).verdict).toBe('likely-ai');
+});
+
 it('normalizes relative depth and samples a clipped disk in source pixels', async () => {
   const result = await runDepthEstimation(pixels, options);
   expect([...result.normalizedDepth]).toEqual([0, 0.25, 0.5, 1]);
@@ -190,8 +217,13 @@ it('masks contact details without returning the OCR text', () => {
   const hits = extractPii(text);
   expect(hits.map(h => h.kind)).toEqual([...Array(5).fill('phone'), 'email', 'url', 'ip-address']);
   expect(hits[0]?.redactedPreview).toBe('+91 ••••••3210');
-  expect(hits[5]?.redactedPreview).toBe('u•••@domain.com');
+  expect(hits[5]?.redactedPreview).toBe('u•••@•••');
   expect(JSON.stringify(hits)).not.toMatch(/98765|private|user@/);
+});
+
+it('hides nested IP and phone matches in email previews', () => {
+  const hits = extractPii('alice@192.168.1.1.example.org bob@9876543210.org');
+  expect(hits.map(hit => hit.redactedPreview)).toEqual(['a•••@•••', 'b•••@•••']);
 });
 
 it('clips people, unions OCR words and blackens selected pixels', async () => {

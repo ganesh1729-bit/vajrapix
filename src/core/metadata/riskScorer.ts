@@ -144,7 +144,7 @@ export function scorePrivacyRisk(meta: ParsedMetadata): PrivacyRiskReport {
     findings.push({ id: 'unclassified', severity: 'caution', category: 'other',
       title: 'Additional metadata', detail: 'Review the embedded fields and binary blocks before sharing.' });
   }
-  if (meta.format === 'unknown' && !score) {
+  if (['unknown', 'gif', 'bmp'].includes(meta.format) && !score) {
     findings.push({ id: 'limited', severity: 'caution', category: 'other',
       title: 'Limited inspection', detail: 'This format does not support a complete binary inspection.' });
   }

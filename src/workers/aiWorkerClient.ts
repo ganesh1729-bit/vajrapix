@@ -34,9 +34,14 @@ function connect() {
 
 function request<T>(invoke: (api: Comlink.Remote<AiWorkerApi>) => Promise<T>) {
   return new Promise<T>((resolve, reject) => {
-    const work = invoke(connect());
+    const api = connect();
+    const work = invoke(api);
     pending.add(reject);
-    work.then(resolve, reject).finally(() => pending.delete(reject));
+    work.then(resolve, (error: unknown) => {
+      if (active?.api === api && error instanceof Error && error.name === 'OcrInitializationError') {
+        terminateAiWorker(error);
+      } else reject(error);
+    }).finally(() => pending.delete(reject));
   });
 }
 

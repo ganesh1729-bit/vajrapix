@@ -70,10 +70,12 @@ export function buildEvidence(buffer: ArrayBuffer, filename: string, metadata: P
     }
     if (/Adobe (Photoshop|Lightroom|Camera Raw)|xmpMM:History|crs:HasSettings/i.test(text))
       aiMarkers.add('Adobe / XMP editing trace');
-    if (/^parameters:|stable diffusion|negative prompt:/i.test(text)) aiMarkers.add('Stable Diffusion parameters');
-    if (/^(workflow|prompt):|comfyui/i.test(text)) aiMarkers.add('ComfyUI-style prompt / workflow');
-    if (/midjourney/i.test(text)) aiMarkers.add('Midjourney');
-    if (/novelai/i.test(text)) aiMarkers.add('NovelAI');
+    if (/^(parameters|workflow|prompt|software|generator):/i.test(text)) {
+      if (/^parameters:|stable diffusion|negative prompt:/i.test(text)) aiMarkers.add('Stable Diffusion parameters');
+      if (/^(workflow|prompt):|comfyui/i.test(text)) aiMarkers.add('ComfyUI-style prompt / workflow');
+      if (/midjourney/i.test(text)) aiMarkers.add('Midjourney');
+      if (/novelai/i.test(text)) aiMarkers.add('NovelAI');
+    }
     if (type === 'caBX' || type === 'C2PA' || /c2pa|jumb/i.test(text)) aiMarkers.add('C2PA / JUMBF marker · unverified');
   }
   return {

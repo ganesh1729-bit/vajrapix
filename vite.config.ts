@@ -2,6 +2,17 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { headers } from './vercel.json';
+import type { PreviewServer, ViteDevServer } from 'vite';
+
+function workerHeaders(server: ViteDevServer | PreviewServer) {
+  server.middlewares.use((req, res, next) => {
+    if (/^\/(?:src\/workers\/ai\.worker\.ts|assets\/ai\.worker-[\w-]+\.js)(?:\?|$)/.test(req.url ?? '')) {
+      for (const { key, value } of headers[0]!.headers) res.setHeader(key, value);
+    }
+    next();
+  });
+}
 
 // The plugin's inline file handler type only declares action and accept.
 const vaultFileHandler = {
@@ -12,6 +23,7 @@ const vaultFileHandler = {
 
 export default defineConfig({
   plugins: [
+    { name: 'ai-worker-csp', configureServer: workerHeaders, configurePreviewServer: workerHeaders },
     react(),
     tailwindcss(),
     VitePWA({

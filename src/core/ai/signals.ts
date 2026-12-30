@@ -24,11 +24,14 @@ export function assertionMarkers(input: ImageInput, { metadata, markers = [] }: 
 
 export function signals({ metadata, markers = [] }: DetectionOptions) {
   const found: AiDetectionResult['deterministicSignals'] = [];
+  const generationKey = /^(?:software|creatortool|generator|parameters|prompt|workflow|digitalSourceType)$/i;
   const fields = [
     ...markers, metadata?.software ?? '',
-    ...metadata?.entries.map(e => e.key + ': ' + e.value) ?? [],
-    ...metadata?.binaryChunks.map(c => c.type + ' ' + (c.preview ?? '')) ?? [],
-    ...Object.entries(metadata?.rawTags ?? {}).map(([k, v]) => k + ': ' + (typeof v === 'string' ? v : '')),
+    ...metadata?.entries.filter(e => generationKey.test(e.key)).map(e => e.key + ': ' + e.value) ?? [],
+    ...Object.entries(metadata?.rawTags ?? {}).filter(([k]) => generationKey.test(k))
+      .map(([k, v]) => k + ': ' + (typeof v === 'string' ? v : '')),
+    ...metadata?.binaryChunks.filter(c => /^(?:parameters|prompt|workflow|software):/i.test(c.preview ?? ''))
+      .map(c => c.preview ?? '') ?? [],
   ];
   const has = (pattern: RegExp) => fields.some(field => pattern.test(field));
   if (has(/trainedAlgorithmicMedia|compositeWithTrainedAlgorithmicMedia|c2pa.{0,40}\bai[- ]generated\b/i)) {

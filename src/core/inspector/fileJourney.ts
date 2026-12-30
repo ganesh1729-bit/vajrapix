@@ -18,9 +18,19 @@ function history(xml: string, events: Event[]) {
   // across tags. Only complete list items inside a closed history count.
   let pending: Event[] | undefined;
   let item: Record<string, string> | undefined;
+  const elements: string[] = [];
   for (const match of xml.matchAll(/<[^<>]{1,8192}>/g)) {
     const tag = match[0];
+    if (pending) {
+      const name = /^<\/?([\w:.-]+)/.exec(tag)?.[1];
+      if (!name || elements.length > 64) return;
+      if (tag.startsWith('</')) {
+        if (elements.pop() !== name) return;
+      } else if (!tag.endsWith('/>')) elements.push(name);
+    }
     if (/^<xmpMM:History(?:\s|>)/.test(tag)) {
+      if (pending || tag.endsWith('/>')) return;
+      elements.push('xmpMM:History');
       pending = [];
       item = undefined;
     } else if (pending && tag === '</xmpMM:History>') {
@@ -107,8 +117,11 @@ function assertions(bytes: Uint8Array, events: Event[]) {
     if (parentEnd > bytes.length) continue;
     const next = i - 4 + view.getUint32(i - 4);
     if (next < i + 22 || next + 8 > bytes.length) continue;
-    const label = decoder.decode(bytes.subarray(i + 21, Math.min(next, i + 54))).split('\0')[0];
-    if (!/^c2pa\.actions(?:\.v\d+)?(?:__\d+)?$/.test(label ?? '')) continue;
+    const field = bytes.subarray(i + 21, Math.min(next, i + 54));
+    const terminator = field.indexOf(0);
+    if (terminator < 0) continue;
+    const label = decoder.decode(field.subarray(0, terminator));
+    if (!/^c2pa\.actions(?:\.v\d+)?(?:__\d+)?$/.test(label)) continue;
     const end = next + view.getUint32(next);
     if (end <= next + 8 || end > parentEnd || end - next > 262144) continue;
     const type = decoder.decode(bytes.subarray(next + 4, next + 8));
@@ -130,7 +143,7 @@ function assertions(bytes: Uint8Array, events: Event[]) {
           stage: 'edit', title: 'C2PA assertion · ' + action, medium: 'C2PA / JUMBF',
           actor: actor || 'Agent unspecified', confidence: 'verified',
           timestamp: 'when' in record ? text(record.when) || undefined : undefined,
-          evidence: [label!, action, actor, source, 'Signature not checked'].filter(Boolean),
+          evidence: [label, action, actor, source, 'Signature not checked'].filter(Boolean),
         });
       }
     } catch { /* Corrupt or unsupported assertion. Continue with the next box. */ }
@@ -148,7 +161,6 @@ function embedded(bytes: Uint8Array, result: InspectResult, events: Event[]) {
     }
     if (jumb) assertions(data, events);
   }
-  if (!chunks.length) return scan(bytes.subarray(0, remaining), true, true);
   for (const { type, offset, length } of chunks) {
     if (remaining <= 0 || events.length >= limit) break;
     const xml = /^(APP1\b|XMP |iTXt)/.test(type);
@@ -156,7 +168,11 @@ function embedded(bytes: Uint8Array, result: InspectResult, events: Event[]) {
     if (!xml && !jumb) continue;
     const start = offset + (type.startsWith('APP') ? 4 : 8);
     const data = bytes.subarray(start, start + Math.min(length, remaining));
-    if (type === 'iTXt' && !decoder.decode(data.subarray(0, 18)).startsWith('XML:com.adobe.xmp')) continue;
+    if (data.length !== length) continue;
+    const header = decoder.decode(data.subarray(0, 30));
+    if (type === 'iTXt' && !header.startsWith('XML:com.adobe.xmp\0')) continue;
+    if (type.startsWith('APP1') && xml && !header.startsWith('http://ns.adobe.com/xap/1.0/\0')) continue;
+    if (type.startsWith('APP11') && !header.startsWith('JP')) continue;
     scan(data, xml, jumb);
   }
 }

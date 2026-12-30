@@ -1,0 +1,81 @@
+import { readFileSync } from 'node:fs';
+import { afterEach, expect, it, vi } from 'vitest';
+import { clearModelCache, getCacheStatus, modelFetch, workerPolicy } from '../src/core/ai/runtime';
+import { headers } from '../vercel.json';
+
+const repo = 'https://huggingface.co/onnx-community/depth-anything-v2-small';
+const prefix = repo + '/resolve/main/';
+const wasm = { backend: 'wasm' as const };
+
+afterEach(() => { vi.unstubAllGlobals(); });
+
+function offlineCache() {
+  const fetch = vi.fn().mockRejectedValue(new Error('Network unavailable'));
+  const files = new Map<string, string>();
+  vi.stubGlobal('fetch', fetch);
+  vi.stubGlobal('caches', { open: async () => ({
+    keys: async () => [...files.keys()].map(url => new Request(url)),
+    match: async (url: string) => files.has(url) ? new Response(files.get(url)) : undefined,
+    delete: async (key: Request) => files.delete(key.url),
+  }) });
+  return { files, fetch };
+}
+
+it('checks partial and complete caches without remote file discovery', async () => {
+  const { files, fetch } = offlineCache();
+  const cached = async () => (await getCacheStatus('depth', wasm)).cached;
+  files.set(prefix + 'config.json', '{"model_type":"depth_anything"}');
+  expect(await cached()).toBe(false);
+  files.set(prefix + 'preprocessor_config.json', '{}');
+  expect(await cached()).toBe(false);
+  files.set(prefix + 'onnx/model_quantized.onnx', 'weights');
+  expect(await cached()).toBe(true);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('clears empty and partial repositories offline, including other precisions', async () => {
+  const { files, fetch } = offlineCache();
+  await clearModelCache('depth', wasm);
+  const unrelated = repo + '-other/resolve/main/config.json';
+  files.set(unrelated, '{}');
+  files.set(prefix + 'config.json', '{}');
+  files.set(prefix + 'onnx/model_fp16.onnx', 'weights');
+  await clearModelCache('depth', wasm);
+  expect([...files.keys()]).toEqual([unrelated]);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('keeps the page offline and deploys the exact worker redirect allowlist', () => {
+  expect(readFileSync('index.html', 'utf8')).toContain("connect-src 'none';");
+  expect(readFileSync('public/_headers', 'utf8')).toContain('Content-Security-Policy: ' + workerPolicy);
+  expect(headers[0]?.headers[0]?.value).toBe(workerPolicy);
+  expect(workerPolicy.split(' ')).toEqual(['connect-src', "'self'", 'https://huggingface.co',
+    'https://cdn-lfs.huggingface.co', 'https://*.hf.co']);
+});
+
+it('refuses redirects without worker CSP, and rejects a disallowed response URL', async () => {
+  const fetch = vi.fn().mockResolvedValue({ url: 'https://example.invalid/weights' });
+  vi.stubGlobal('fetch', fetch);
+  await expect(modelFetch(prefix + 'weights')).rejects.toThrow(/redirect/);
+  expect(fetch).toHaveBeenCalledWith(prefix + 'weights', expect.objectContaining({ redirect: 'error' }));
+  await expect(modelFetch('https://bad.hf.co.example.org/weights')).rejects.toThrow();
+  expect(fetch).toHaveBeenCalledOnce();
+});
+
+it('permits browser-followed signed HF redirects under the worker CSP', async () => {
+  const url = prefix + 'onnx/model.onnx';
+  const worker = 'https://localhost/assets/ai.worker-123.js';
+  vi.stubGlobal('location', { href: worker });
+  const fetch = vi.fn().mockResolvedValueOnce(new Response(null, {
+    headers: { 'Content-Security-Policy': workerPolicy },
+  }));
+  vi.stubGlobal('fetch', fetch);
+  for (const host of ['cdn-lfs-us-1.hf.co', 'cas-bridge.xethub.hf.co']) {
+    const signed = 'https://' + host + '/file?signature=example';
+    fetch.mockResolvedValueOnce({ url: signed });
+    expect((await modelFetch(url)).url).toBe(signed);
+    expect(fetch).toHaveBeenLastCalledWith(url, expect.objectContaining({
+      redirect: 'follow', credentials: 'omit', referrerPolicy: 'no-referrer',
+    }));
+  }
+});

@@ -52,6 +52,37 @@ function credential(type: string, payload: number[]) {
 }
 
 describe('Inspector provenance', () => {
+  it.each(['GIF87a', 'GIF89a', 'BM'])('shows %s in the image and encoding nodes', async signature => {
+    const bytes = signature === 'BM'
+      ? Uint8Array.from(Buffer.from('424d3a000000000000003600000028000000010000000100000001001800' +
+        '000000000400000000000000000000000000000000000000ffffff00', 'hex'))
+      : Uint8Array.from(Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64'));
+    bytes.set(encode(signature));
+    const format = signature === 'BM' ? 'BMP' : 'GIF';
+    const result = await inspect(bytes, 'untitled');
+    expect(result.risk.findings.some(f => f.id === 'limited')).toBe(true);
+    const graph = buildProvenanceGraph(bytes, result);
+    for (const id of ['image', 'encoding']) expect(graph.nodes.find(n => n.id === id)?.details).toContain(format);
+    expect(graph.journey.at(-1)?.medium).toBe(format);
+  });
+
+  it('rejects XMP lookalikes in GIF comments and unrelated JPEG APP1 segments', async () => {
+    const gif = Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64');
+    const msg = encode('<xmpMM:History><rdf:li stEvt:action="saved" stEvt:softwareAgent="Fake"/></xmpMM:History>');
+    const comment = new Uint8Array([...gif.subarray(0, -1), 33, 254, msg.length, ...msg, 0, 59]);
+    for (const bytes of [comment, jpeg(segment(225, msg)), jpeg(xmp(xml.replace('</rdf:Seq>', '')))]) {
+      expect(buildFileJourney(bytes, await inspect(bytes)).map(h => h.stage)).toEqual(['current']);
+    }
+  });
+
+  it('rejects an unterminated jumd label even with consistent box sizes', async () => {
+    const bytes = jpeg(credential('json', encode('{"actions":[{"action":"c2pa.edited"}]}')));
+    for (const index of [5, 17, 25]) bytes[index] = bytes[index]! - 1;
+    expect(bytes[62]).toBe(0);
+    const bad = bytes.filter((_, i) => i !== 62);
+    expect(buildFileJourney(bad, await inspect(bad)).map(h => h.stage)).toEqual(['current']);
+  });
+
   it('reads EXIF directly from the camera JPEG and links recorded facts', async () => {
     const bytes = camera();
     const result = await inspect(bytes);

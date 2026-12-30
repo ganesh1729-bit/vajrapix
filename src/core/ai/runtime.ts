@@ -1,4 +1,4 @@
-import { env, LogLevel, ModelRegistry, pipeline, RawImage } from '@huggingface/transformers';
+import { env, LogLevel, ModelRegistry, pipeline, PretrainedConfig, RawImage } from '@huggingface/transformers';
 import type { DataType } from '@huggingface/transformers';
 import type { RawPixelBuffer } from '../../types/image';
 import type {
@@ -13,27 +13,47 @@ export interface ModelOptions {
   backend?: AiBackend;
 }
 
-const hosts = new Set([
-  'huggingface.co', 'cdn-lfs.huggingface.co', 'cdn-lfs.hf.co',
-  'cdn-lfs-us-1.hf.co', 'cdn-lfs-eu-1.hf.co', 'cas-bridge.xethub.hf.co',
-]);
+export const workerPolicy = "connect-src 'self' https://huggingface.co https://cdn-lfs.huggingface.co https://*.hf.co";
+
+function trusted(url: URL) {
+  return url.protocol === 'https:' && !url.port && (url.hostname === 'huggingface.co'
+    || url.hostname === 'cdn-lfs.huggingface.co' || url.hostname.endsWith('.hf.co'));
+}
+
+// Worker scripts have their own CSP. Only allow automatic redirects when the
+// host serves that policy. Manual cross-origin redirects hide Location.
+let policyCheck: Promise<boolean> | undefined;
+function redirectsProtected() {
+  if (!globalThis.location) return false;
+  return policyCheck ??= fetch(location.href, {
+    method: 'HEAD', redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer',
+  }).then(r => r.ok && r.headers.get('Content-Security-Policy') === workerPolicy, () => false);
+}
 
 export async function modelFetch(input: RequestInfo | URL, init?: RequestInit) {
   const request = new Request(input, init);
   const url = new URL(request.url);
-  const runtimeFile = url.hostname === 'cdn.jsdelivr.net'
-    && /^\/npm\/onnxruntime-web@[\w.-]+\/dist\/ort-wasm-[\w.-]+\.(wasm|mjs)$/.test(url.pathname);
-  if (url.protocol !== 'https:' || url.port || (!hosts.has(url.hostname) && !runtimeFile)
+  if (!trusted(url)
     || !['GET', 'HEAD'].includes(request.method) || request.body || init?.body != null
     || (input instanceof Request && (input.body || !['GET', 'HEAD'].includes(input.method)))) {
     throw new Error('Blocked unsafe model request.');
   }
-  return fetch(request, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+  const headers = new Headers();
+  const range = request.headers.get('Range');
+  if (range && /^bytes=\d+-\d*$/.test(range)) headers.set('Range', range);
+  const response = await fetch(request.url, {
+    method: request.method, headers, signal: request.signal, cache: request.cache,
+    credentials: 'omit', referrerPolicy: 'no-referrer',
+    redirect: await redirectsProtected() ? 'follow' : 'error',
+  });
+  if (response.url && !trusted(new URL(response.url))) throw new Error('Blocked model redirect.');
+  return response;
 }
 
 env.allowLocalModels = false;
 env.useBrowserCache = true;
-env.useWasmCache = true;
+// Use ORT's bundled factory and Vite-resolved local WASM asset.
+if (env.backends?.onnx.wasm) env.backends.onnx.wasm.wasmPaths = undefined;
 env.logLevel = LogLevel.WARNING;
 env.fetch = modelFetch;
 
@@ -49,6 +69,8 @@ export async function getCapabilities() {
   }
 }
 
+const wasmFallbacks = new Set<string>();
+
 export async function resolveModel(task: AiTaskId, options: ModelOptions = {}) {
   const prefs = options.preferences;
   const custom = prefs?.customOverrides[task];
@@ -60,6 +82,9 @@ export async function resolveModel(task: AiTaskId, options: ModelOptions = {}) {
   const model = resolveActiveModel(task, prefs?.selectedPresetIds[task], custom, backend);
   if (!/^(auto|fp32|fp16|q8|int8|uint8|q4|bnb4|q4f16|q2|q2f16|q1|q1f16)$/.test(model.dtype)) {
     throw new Error('Unsupported model precision.');
+  }
+  if (backend === 'webgpu' && wasmFallbacks.has(task + ':' + model.modelId)) {
+    return { model: resolveActiveModel(task, prefs?.selectedPresetIds[task], custom, 'wasm'), backend: 'wasm' as const };
   }
   return { model, backend };
 }
@@ -97,7 +122,8 @@ const active = new Map<string, ReturnType<typeof load>>();
 const tasks = { 'ai-detect': 'image-classification', depth: 'depth-estimation', 'pii-vision': 'object-detection' } as const;
 type Pipe<T extends keyof typeof tasks> = Awaited<ReturnType<typeof pipeline<typeof tasks[T]>>>;
 
-export async function getPipeline<T extends keyof typeof tasks>(task: T, options: ModelOptions, emit?: Progress) {
+export async function getPipeline<T extends keyof typeof tasks>(task: T, options: ModelOptions, emit?: Progress):
+Promise<{ pipe: Pipe<T>; modelId: string; backend: AiBackend }> {
   const { model, backend } = await resolveModel(task, options);
   if (model.pipelineTask !== tasks[task]) throw new Error('Incompatible model task.');
   const { modelId, dtype } = model;
@@ -114,12 +140,19 @@ export async function getPipeline<T extends keyof typeof tasks>(task: T, options
     return { pipe: pipe as Pipe<T>, modelId, backend };
   } catch (error) {
     if (active.get(key) === pending) active.delete(key);
+    if (backend === 'webgpu' && /gpu|shader|adapter|device|execution provider|out of memory|backend|f16/i.test(String(error))) {
+      // Re-resolve dtype as well as device. A WASM failure cannot recurse.
+      const fallback = await getPipeline(task, { ...options, backend: 'wasm' }, emit);
+      wasmFallbacks.add(task + ':' + modelId);
+      return fallback;
+    }
     emit?.({ task, modelId, status: 'error', progress: 0, message: 'Check model compatibility and connectivity.' });
     throw error;
   }
 }
 
 export async function disposePipeline(task?: AiTaskId) {
+  for (const key of wasmFallbacks) if (!task || key.startsWith(task + ':')) wasmFallbacks.delete(key);
   await Promise.all([...active].map(async ([key, pending]) => {
     if (task && !key.startsWith(task + ':')) return;
     active.delete(key);
@@ -134,21 +167,43 @@ export const disposeAllPipelines = () => disposePipeline();
 export const ocrCachePath = 'vajrapix-v3';
 const englishKey = ocrCachePath + '/eng.traineddata';
 
+// Cache keys retain the original Hub URL even after a signed CDN redirect.
+const repoPrefix = (id: string) => 'https://huggingface.co/' + id + '/resolve/';
+
+async function cachedPipeline(model: ModelPreset, backend: AiBackend) {
+  if (model.pipelineTask === 'ocr') return !!await (await import('idb-keyval')).get(englishKey);
+  const cache = await caches.open(env.cacheKey);
+  // Registry discovery treats a missing processor as optional. All our vision
+  // tasks require one, including after an interrupted first download.
+  const prefix = repoPrefix(model.modelId) + 'main/';
+  const urls = new Set((await cache.keys()).map(key => key.url));
+  if (!urls.has(prefix + 'preprocessor_config.json')) return false;
+  const response = await cache.match(prefix + 'config.json');
+  if (!response) return false;
+  const raw: unknown = await response.json().catch(() => null);
+  if (!raw || typeof raw !== 'object') return false;
+  const files = await ModelRegistry.get_model_files(model.modelId, {
+    ...settings(model, backend), config: new PretrainedConfig(raw), local_files_only: true,
+  });
+  return files.every(file => urls.has(prefix + file));
+}
+
 export async function getCacheStatus(task: AiTaskId, options: ModelOptions = {}): Promise<ModelCacheEntry> {
   const { model, backend } = await resolveModel(task, options);
-  const { id, modelId, approxSizeMb, pipelineTask } = model;
-  const cached = pipelineTask === 'ocr'
-    ? !!await (await import('idb-keyval')).get(englishKey)
-    : await ModelRegistry.is_pipeline_cached(pipelineTask, modelId, settings(model, backend));
+  const { id, modelId, approxSizeMb } = model;
+  const cached = await cachedPipeline(model, backend);
   return { task, presetId: id, modelId, approxSizeMb, backend, cached };
 }
 
 export async function clearModelCache(task: AiTaskId, options: ModelOptions = {}) {
-  const { model, backend } = await resolveModel(task, options);
+  const { model } = await resolveModel(task, options);
   await disposePipeline(task);
   if (model.pipelineTask === 'ocr') return (await import('idb-keyval')).del(englishKey);
-  const result = await ModelRegistry.clear_pipeline_cache(
-    model.pipelineTask, model.modelId, settings(model, backend),
-  );
-  if (result.filesDeleted < result.filesCached) throw new Error('Some cached model files could not be removed.');
+  // Never discover files remotely to delete them. Include partial downloads
+  // and both GPU and CPU precisions, without touching similarly named repos.
+  const cache = await caches.open(env.cacheKey);
+  const prefix = repoPrefix(model.modelId);
+  for (const key of await cache.keys()) {
+    if (key.url.startsWith(prefix) && !await cache.delete(key)) throw new Error('Could not remove cached model.');
+  }
 }

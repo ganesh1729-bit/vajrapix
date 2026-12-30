@@ -167,8 +167,8 @@ export function Dropzone({ className = '', children, triggerRef }: DropzoneProps
         className={`min-h-10 items-center justify-center rounded-control border border-border-ink px-4 py-2 text-sm font-semibold ${className}`}>
         {children ?? 'Choose image'}
       </button>
-      {children !== 'Change Image' && <button type="button" className="min-h-10 rounded-control border border-border-subtle bg-surface-2 px-3 text-sm font-semibold"
-        title="Select two or more images for a local ZIP" onClick={() => inputRef.current?.click()}>Batch</button>}
+      {children !== 'Change Image' && <button type="button" className="min-h-10 rounded-control border border-border-subtle bg-surface-2 px-2 text-xs font-semibold sm:px-3 sm:text-sm"
+        title="Select two or more images for a local ZIP" onClick={() => inputRef.current?.click()}>+ Add more images</button>}
     </>
   );
 }

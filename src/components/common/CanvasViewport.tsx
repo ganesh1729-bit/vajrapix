@@ -1,5 +1,6 @@
 import { ChevronsLeftRight } from 'lucide-react';
 import { createPeekControl } from './peek';
+import { viewportFit } from './viewportFit';
 import { ImageTray } from './ImageTray';
 import { ViewportToolbar } from './ViewportToolbar';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -50,14 +51,10 @@ export function CanvasViewport({ overlayRef }: { overlayRef: React.Ref<HTMLDivEl
   const width = comparable ? dimensions?.width : processedMeta?.width;
   const height = comparable ? dimensions?.height : processedMeta?.height;
   const fitToStage = useCallback(() => {
+    const fit = viewportFit(stageRef.current?.getBoundingClientRect().width ?? 0,
+      frame.current?.getBoundingClientRect(), width, height);
+    if (!fit) return;
     manualZoom.current = false;
-    const el = stageRef.current;
-    if (!el || !width || !height) {
-      setZoom(1);
-      setPan({ x: 0, y: 0 });
-      return;
-    }
-    const fit = Math.min(el.getBoundingClientRect().width / width, 8);
     setFitZoom(fit);
     setZoom(fit);
     setPan({ x: 0, y: 0 });
@@ -73,14 +70,16 @@ export function CanvasViewport({ overlayRef }: { overlayRef: React.Ref<HTMLDivEl
     let lastWidth = stageRef.current?.getBoundingClientRect().width ?? 0;
     const observer = new ResizeObserver(() => {
       const next = stageRef.current?.getBoundingClientRect().width ?? 0;
-      if (!next || !width || (next >= lastWidth && next - lastWidth < 18)) return;
+      const fit = viewportFit(next, frame.current?.getBoundingClientRect(), width, height);
+      if (!fit) { lastWidth = 0; return; }
+      if (lastWidth && next >= lastWidth && next - lastWidth < 18) return;
       lastWidth = next;
-      if (manualZoom.current) setFitZoom(Math.min(next / width, 8));
+      if (manualZoom.current) setFitZoom(fit);
       else fitToStage();
     });
     if (stageRef.current) observer.observe(stageRef.current);
     return () => observer.disconnect();
-  }, [previewUrl, fitToStage, width]);
+  }, [previewUrl, fitToStage, width, height]);
 
   const canCompare = Boolean(processedUrl && comparable);
   useEffect(() => { setCompareSplit(100); }, [canCompare, previewUrl]);
@@ -92,7 +91,7 @@ export function CanvasViewport({ overlayRef }: { overlayRef: React.Ref<HTMLDivEl
     if (lab) configure(prev => ({ ...prev, original: false }));
   }, [lab, processedUrl]);
   useLayoutEffect(() => {
-    const target = lab?.target, stage = frame.current;
+    const target = lab?.preview?.target, stage = frame.current;
     if (!target || !stage || !dimensions) return;
     const center = (fraction: number, size: number, viewport: number) => {
       const limit = Math.max(0, (size * zoom - viewport) / 2);
@@ -102,12 +101,12 @@ export function CanvasViewport({ overlayRef }: { overlayRef: React.Ref<HTMLDivEl
       x: center(target.x + target.w / 2, dimensions.width, stage.clientWidth),
       y: center(target.y + target.h / 2, dimensions.height, stage.clientHeight),
     });
-  }, [lab?.target, dimensions, zoom]);
+  }, [lab?.preview, dimensions, zoom]);
   useLayoutEffect(() => {
-    if (!lab?.target) return;
+    if (!lab?.preview?.target) return;
     configure(prev => ({ ...prev, overlay: true, power: prev.power || 4, opacity: prev.opacity || 100 }));
     setCompareSplit(100);
-  }, [lab?.target]);
+  }, [lab?.preview]);
   useEffect(() => {
     if (!hasOutput) return;
     window.addEventListener('keydown', peek.keydown, true);
@@ -257,7 +256,7 @@ export function CanvasViewport({ overlayRef }: { overlayRef: React.Ref<HTMLDivEl
             </div>
           )}
           {!!power && <ForensicLoupe controls={lens} stage={frame} photo={photo} output={output}
-            power={power} target={lab?.target} split={canCompare ? compareSplit : 100}
+            power={power} preview={lab?.preview} split={canCompare ? compareSplit : 100}
             opacity={opacity} />}
         </div>
       </ImageTray>

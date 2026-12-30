@@ -1,5 +1,7 @@
 import { useLayoutEffect } from 'react';
 import { create } from 'zustand';
+import { minLoupe, maxLoupe } from '../../components/common/loupe';
+import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import type { Box, Region } from '../../core/forensics/anomalyHotspots';
 import type { Pair } from '../../core/forensics/cloneDetector';
 
@@ -7,7 +9,7 @@ interface Selection {
   source: string | null;
   regions: Region[];
   pairs: Pair[];
-  target?: Box;
+  preview?: {target?: Box};
   layer: string | null;
 }
 
@@ -18,21 +20,22 @@ const emptyPairs: Pair[] = [];
 export const useStageSelection = create<{ selection: Selection | null }>(() => ({ selection: null }));
 
 export function useForensicStage(source: string | null, layer: string | null,
-  regions = emptyRegions, pairs = emptyPairs, target?: Box) {
+  regions = emptyRegions, pairs = emptyPairs, preview?: Selection['preview']) {
   useLayoutEffect(() => {
-    const selection = { source, layer, regions, pairs, target };
+    const selection = { source, layer, regions, pairs, preview };
     useStageSelection.setState({ selection });
     return () => {
       if (useStageSelection.getState().selection === selection) useStageSelection.setState({ selection: null });
     };
-  }, [source, layer, regions, pairs, target]);
+  }, [source, layer, regions, pairs, preview]);
 }
 
 const colors = ['#ffb300', '#22d3ee', '#f472b6', '#a3e635', '#c4b5fd'];
 const pct = (value: number) => value * 100 + '%';
 
 export function RegionsOverlay({ selection, split }: { selection: Selection; split: number }) {
-  const { pairs, regions, target } = selection;
+  const { pairs, regions } = selection;
+  const target = selection.preview?.target;
   const boxes = pairs.length ? pairs.flatMap(pair => [pair.sourceBox, pair.targetBox]) : regions;
   if (!boxes.length) return null;
   return <svg aria-hidden="true" className="pointer-events-none absolute inset-0 size-full"
@@ -64,6 +67,8 @@ export function ForensicToolbar({ value, change, hasLayer, hasRegions, peeking }
   hasLayer: boolean; hasRegions: boolean; peeking: boolean;
 }) {
   const original = value.original || peeking;
+  const diameter = useWorkspaceStore(s => s.loupeSize);
+  const configure = useWorkspaceStore(s => s.configure);
   return <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-control border border-border-subtle bg-surface-1 p-2 text-xs text-ink-primary">
     <div className="flex rounded-control bg-surface-2 p-0.5" role="group" aria-label="Compare forensic layer">
       {['Forensic Layer', 'Original'].map((label, i) =>
@@ -81,11 +86,18 @@ export function ForensicToolbar({ value, change, hasLayer, hasRegions, peeking }
       <input type="checkbox" checked={value.overlay} onChange={() => change({ overlay: !value.overlay })} />
       Regions / Clones
     </label>}
+    <div className="flex flex-wrap items-center gap-2">
     <label className="flex items-center gap-1">Loupe
       <select aria-label="Magnifier Loupe" className="rounded-control bg-surface-2 p-1 font-mono"
         value={value.power} onChange={e => change({ power: +e.target.value })}>
         {[0, 2, 4, 8, 12].map(v => <option key={v} value={v}>{v ? v + '×' : 'Off'}</option>)}
       </select>
     </label>
+    <label className="flex items-center gap-1">Loupe Size
+      <input type="range" aria-label="Loupe Size" min={minLoupe} max={maxLoupe} value={diameter}
+        className="w-20 accent-accent" onChange={e => configure({loupeSize: +e.target.value})} />
+      <span className="w-10 font-mono">{diameter}px</span>
+    </label>
+    </div>
   </div>;
 }

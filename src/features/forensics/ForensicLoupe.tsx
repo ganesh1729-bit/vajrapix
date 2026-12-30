@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import type { Box } from '../../core/forensics/anomalyHotspots';
+import { lensDiameter, moveLens } from '../../components/common/loupe';
+import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 
 interface Props {
   stage: RefObject<HTMLDivElement | null>;
@@ -8,7 +10,7 @@ interface Props {
   power: number;
   split: number;
   opacity: number;
-  target?: Box;
+  preview?: {target?: Box};
 }
 
 export interface LensControls {
@@ -33,29 +35,25 @@ function bounds(image: HTMLImageElement) {
 
 export function ForensicLoupe({ controls, ...props }: Props & { controls: RefObject<LensControls | null> }) {
   const lens = useRef<HTMLCanvasElement>(null);
-  const hud = useRef<HTMLSpanElement>(null);
-  const latest = useRef(props);
+  const hud = useRef<HTMLButtonElement>(null);
+  const diameterPreference = useWorkspaceStore(s => s.loupeSize);
+  const latest = useRef({ ...props, diameterPreference });
   const redraw = useRef<() => void>(() => {});
   const point = useRef({ u: .5, v: .5, locked: false });
-  const { stage, photo, output, target } = props;
+  const { stage, photo, output, preview } = props;
 
   useLayoutEffect(() => {
-    latest.current = props;
+    latest.current = { ...props, diameterPreference };
     redraw.current();
   });
-  useLayoutEffect(() => {
-    if (target) {
-      Object.assign(point.current, { u: target.x + target.w / 2, v: target.y + target.h / 2, locked: true });
-      stage.current?.focus({ preventScroll: true });
-    } else point.current.locked = false;
-    redraw.current();
-  }, [target, stage]);
 
   useLayoutEffect(() => {
     const canvas = lens.current, node = stage.current, readout = hud.current;
     const ctx = canvas?.getContext('2d', { willReadFrequently: true });
     if (!canvas || !node || !ctx || !readout) return;
     const cursor = point.current;
+    moveLens(cursor, 'preview', preview?.target);
+    if (preview?.target) node.focus({ preventScroll: true });
     let pending: { x: number; y: number } | undefined;
     let frame = 0;
     const source = () => {
@@ -85,11 +83,11 @@ export function ForensicLoupe({ controls, ...props }: Props & { controls: RefObj
       const cx = rect.left - stageBox.left + cursor.u * rect.width;
       const cy = rect.top - stageBox.top + cursor.v * rect.height;
       canvas!.hidden = cx < 0 || cy < 0 || cx > stageBox.width || cy > stageBox.height;
-      const diameter = Math.min(window.innerWidth < 640 ? 160 : 216, stageBox.width, stageBox.height);
-      if (diameter < 1) return;
+      const diameter = lensDiameter(latest.current.diameterPreference, stageBox.width, stageBox.height);
+      if (diameter < 1) { canvas!.hidden = true; return; }
       const left = clamp(cx - diameter / 2, stageBox.width - diameter);
       const top = clamp(cy - diameter / 2, stageBox.height - diameter);
-      if (canvas!.width !== Math.floor(diameter)) canvas!.width = canvas!.height = Math.floor(diameter);
+      if (canvas!.width !== diameter) canvas!.width = canvas!.height = diameter;
       canvas!.style.transform = 'translate3d(' + left + 'px,' + top + 'px,0)';
 
       // Only copy the visible native crop. No full-photo canvas allocation or CSS resampling.
@@ -106,10 +104,20 @@ export function ForensicLoupe({ controls, ...props }: Props & { controls: RefObj
       ctx!.lineWidth = 1;
       ctx!.strokeRect(mid - power / 2, mid - power / 2, power, power);
       const label = image === photo.current ? 'Original' : 'Layer';
+      readout!.disabled = !cursor.locked;
       readout!.textContent = (cursor.locked ? 'Locked' : 'Live') + ' · ' + label + ' (' + x + ', ' + y +
         ')  RGB ' + [r, g, b].join(',') + ' · Y ' + luma;
     }
     const schedule = () => { if (!frame) frame = requestAnimationFrame(paint); };
+    const unlock = () => {
+      moveLens(cursor, 'unlock');
+      schedule();
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && cursor.locked) unlock();
+    };
+    window.addEventListener('keydown', escape);
+    readout.addEventListener('click', unlock);
     redraw.current = schedule;
     controls.current = {
       track(x, y) {
@@ -118,7 +126,7 @@ export function ForensicLoupe({ controls, ...props }: Props & { controls: RefObj
         schedule();
       },
       toggle(x, y) {
-        cursor.locked = !cursor.locked;
+        moveLens(cursor, 'toggle');
         pending = { x, y };
         schedule();
       },
@@ -127,7 +135,6 @@ export function ForensicLoupe({ controls, ...props }: Props & { controls: RefObj
         if (!dir || !image?.naturalWidth) return false;
         const w = image.naturalWidth, h = image.naturalHeight;
         pending = undefined;
-        cursor.locked = true;
         cursor.u = (clamp(Math.min(w - 1, Math.floor(cursor.u * w)) + dir[0], w - 1) + .5) / w;
         cursor.v = (clamp(Math.min(h - 1, Math.floor(cursor.v * h)) + dir[1], h - 1) + .5) / h;
         schedule();
@@ -140,17 +147,20 @@ export function ForensicLoupe({ controls, ...props }: Props & { controls: RefObj
     schedule();
     return () => {
       observer.disconnect();
+      window.removeEventListener('keydown', escape);
+      readout.removeEventListener('click', unlock);
       node.removeEventListener('load', schedule, true);
       cancelAnimationFrame(frame);
       controls.current = null;
       redraw.current = () => {};
     };
-  }, [controls, stage, photo, output]);
+  }, [controls, stage, photo, output, preview]);
 
   return <>
-    <canvas ref={lens} width={216} height={216} aria-hidden="true"
+    <canvas ref={lens} width={136} height={136} aria-hidden="true"
       className="pointer-events-none absolute left-0 top-0 z-10 max-w-none rounded-full bg-surface-canvas shadow-xl ring-2 ring-white/80 outline outline-4 outline-black/45"
       style={{ imageRendering: 'pixelated', willChange: 'transform' }} />
-    <span ref={hud} className="pointer-events-none absolute bottom-2 left-1/2 z-20 w-[min(100%,24rem)] -translate-x-1/2 rounded-full bg-black/85 px-1 py-1 text-center font-mono text-[10px] text-white tabular-nums sm:text-[11px]" />
+    <button type="button" ref={hud} title="Unlock loupe (Esc)"
+      className="disabled:pointer-events-none enabled:cursor-pointer absolute bottom-2 left-1/2 z-20 w-[min(100%,24rem)] -translate-x-1/2 rounded-full bg-black/85 px-1 py-1 text-center font-mono text-[10px] text-white tabular-nums sm:text-[11px]" />
   </>;
 }

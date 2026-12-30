@@ -63,7 +63,9 @@ export function GuidedLab({layer,select,manual,tune}:Props){
   const {result,progress,error,rerun}=useScan();
   const {previewUrl,setProcessedOutput,clearProcessedOutput}=useWorkspaceStore();
   const [index,scrub]=useState(0);
-  const [target,focus]=useState<Box>();
+  // A repeated click is a new preview even when the finding has no hotspot.
+  const [preview,setPreview]=useState<{target?:Box}>();
+  const focus=(target?:Box)=>setPreview({target});
   const report=result?.report;
   const ghost=report?.ghost;
   const thumb=report?.thumbnail;
@@ -73,7 +75,7 @@ export function GuidedLab({layer,select,manual,tune}:Props){
   const finding=report?.findings.find(f=>f.layer===layer);
   const regions=layer==='ghost'?current?.regions:finding?.regions;
   const pairs=layer==='clone'?report?.pairs:undefined;
-  useForensicStage(previewUrl,key,regions,pairs,layer?target:undefined);
+  useForensicStage(previewUrl,key,regions,pairs,layer?preview:undefined);
   useEffect(()=>{
     if(!layer) return;
     if(!blob || !report){clearProcessedOutput();return;}

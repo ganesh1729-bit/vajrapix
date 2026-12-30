@@ -5,10 +5,12 @@ import { create } from 'zustand';
 import type { Comparison } from '../../core/forensics/imageDiff';
 import type { ForensicTriageReport, ScanResult } from '../../core/forensics/triage';
 import type { C2paVerificationResult } from '../../core/provenance/c2paVerifier';
-import { useWorkspaceStore } from '../../store/useWorkspaceStore';
+import { useWorkspaceStore, type SessionImage } from '../../store/useWorkspaceStore';
 
 export const ViewerHost = createContext<HTMLDivElement|null>(null);
 interface Evidence {
+  // Workspace references use the URL so removed layers can release their buffers.
+  selectedB?: File | string | null;
   comparison?: Comparison;
   triage?: ForensicTriageReport;
   c2pa?: C2paVerificationResult;
@@ -22,10 +24,24 @@ export function saveEvidence(source:ArrayBuffer,patch:Evidence) {
   cache.set(source,{...cache.get(source),...patch});
   useChanges.setState(n=>n+1);
 }
+export function selectComparison(source:ArrayBuffer, next:File | SessionImage | null) {
+  const selectedB = next && 'previewUrl' in next ? next.previewUrl : next;
+  if (cache.get(source)?.selectedB !== selectedB)
+    saveEvidence(source,{selectedB,comparison:undefined});
+}
+export function comparisonFor(source:ArrayBuffer, history:SessionImage[]) {
+  const saved = cache.get(source)?.selectedB;
+  if (saved === undefined) return history[0];
+  return typeof saved === 'string' ? history.find(item=>item.previewUrl===saved) : saved;
+}
+export function comparisonEvidence(source:ArrayBuffer, history:SessionImage[]) {
+  return comparisonFor(source,history) ? cache.get(source)?.comparison : undefined;
+}
 export function useEvidence():Evidence {
   const source=useWorkspaceStore(s=>s.originalBuffer);
+  const history=useWorkspaceStore(s=>s.history);
   useChanges();
-  return source && cache.get(source) || {};
+  return source ? {...cache.get(source),comparison:comparisonEvidence(source,history)} : {};
 }
 // The Inspector can export a complete report without first opening the lab.
 export async function reportTriage(source:ArrayBuffer){

@@ -1,4 +1,5 @@
 import type { RedactionReport } from '../types/v2';
+import { loupeSize } from '../components/common/loupe';
 import { VJ_SIGNATURE, type VaultInspectHeaderResult } from '../types/vault';
 import {
   THEME_STORAGE_KEY, readImageDimensionsFromUrl,
@@ -97,7 +98,8 @@ interface WorkspaceState {
   collapsed: boolean;
   layers: boolean;
   preference: ThemeMode | 'system';
-  configure: (changes: Partial<Pick<WorkspaceState, 'collapsed' | 'layers' | 'preference'>>) => void;
+  loupeSize: number;
+  configure: (changes: Partial<Pick<WorkspaceState, 'collapsed' | 'layers' | 'preference' | 'loupeSize'>>) => void;
   activeTab: WorkspaceTab;
   theme: ThemeMode;
   history: SessionImage[];
@@ -172,6 +174,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   dimensions: null,
 
   page, preference,
+  loupeSize: loupeSize(saved('vajrapix.loupeSize')),
   collapsed: saved('vajrapix.collapsed') === 'true',
   layers: saved('vajrapix.layers') !== 'false',
   activeTab: tabFor(page) ?? 'inspector',

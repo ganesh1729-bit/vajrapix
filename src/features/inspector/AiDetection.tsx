@@ -1,3 +1,5 @@
+import { useEvidence } from '../../components/layout/caseState';
+import { Credentials } from './Credentials';
 import { useAiStore, chosen, MODEL_PRESETS, cacheKey } from '../../store/useAiStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { AiRun } from '../../components/common/AiRun';
@@ -12,6 +14,7 @@ const percent = (n: number) => (n * 100).toFixed(1) + '%';
 function Provenance({ result }: { result?: AiDetectionResult }) {
   const report = useWorkspaceStore(s => s.inspectResult);
   const dimensions = useWorkspaceStore(s => s.dimensions);
+  const {c2pa}=useEvidence();
   const signals = result?.deterministicSignals ?? report?.signals ?? [];
   const bpp = result?.bitsPerPixel ?? (report && dimensions ?
     report.metadata.fileSizeBytes * 8 / (dimensions.width * dimensions.height) : undefined);
@@ -22,7 +25,7 @@ function Provenance({ result }: { result?: AiDetectionResult }) {
       {signals.map(s => <div key={s.label}><strong className="text-value">{s.label} · {s.indicates}</strong>
         <p>{s.detail}</p></div>)}
       {!signals.length && <p>No camera EXIF, credential or AI software clues found. Sharing apps may have stripped these records.</p>}
-      {report?.evidence.aiMarkers.map((marker,i) => <p key={i}>{marker}</p>)}
+      {report?.evidence.aiMarkers.filter(m=>!c2pa || !m.includes('C2PA')).map((marker,i) => <p key={i}>{marker}</p>)}
       {bpp !== undefined && bpp < 0.45 &&
         <p className="text-caution">Low bitrate · {bpp.toFixed(3)} bits/pixel. Heavy compression may erase detail or mimic AI artifacts.</p>}
     </div>
@@ -62,7 +65,7 @@ export function AiDetection({ result }: { result?: AiDetectionResult }) {
       {result.modelId !== current.modelId && <p className="text-center text-xs">Previous scan · Run again to use {current.name}</p>}
       <AiGauge probability={result.aiProbability} />
     </div>}
-    <Provenance result={result} />
+    <Provenance result={result} /><Credentials />
     <Breakdown result={result} />
     <section className="space-y-2">
       <h3 className="font-semibold">3 · Switch Model</h3>

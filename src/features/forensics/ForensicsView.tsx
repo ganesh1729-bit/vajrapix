@@ -1,3 +1,6 @@
+import { useCompareRequest } from '../../components/layout/caseState';
+import { CaseExport } from '../../components/layout/CaseExport';
+import { CompareDiffPanel } from './CompareDiffPanel';
 import { Depth } from './AiForensics';
 import { GuidedLab } from './GuidedLab';
 import type { Layer } from '../../core/forensics/triage';
@@ -19,11 +22,12 @@ import { ForensicPresets, type ForensicPreset } from './ForensicPresets';
 
 
 export function ForensicsView() {
-  const [tab, toggle] = useState(0);
+  const [tab, toggle] = useState(() => useCompareRequest.getState() ? 4 : 0);
+  useEffect(()=>{useCompareRequest.setState(false);},[]);
   const { isLoading, clearProcessedOutput, navigate, previewUrl, revision } = useWorkspaceStore();
   return <div className="space-y-3">
-    <div className="flex gap-2 overflow-x-auto pb-1">
-      {['Filters','Distance Estimator','AI Detection ↗','AI Depth'].map((label,i) => <ActionButton key={label} size="sm" className="shrink-0 whitespace-nowrap" disabled={isLoading}
+    <div className="flex flex-wrap gap-2 pb-1">
+      {['Filters','Distance Estimator','AI Detection ↗','AI Depth','Compare / A/B Diff'].map((label,i) => <ActionButton key={label} size="sm" className="shrink-0 whitespace-nowrap" disabled={isLoading}
         variant={tab === i ? 'primary' : 'secondary'}
         onClick={() => {
           if (i === 2) {
@@ -31,7 +35,8 @@ export function ForensicsView() {
           } else if (tab !== i) { clearProcessedOutput(); toggle(i); }
         }}>{label}</ActionButton>)}
     </div>
-    {tab === 0 ? <Filters key={previewUrl + ':' + revision} /> : tab === 1 ? <DistancePanel /> : <Depth send={() => toggle(1)} />}
+    <CaseExport />
+    {tab === 4 ? <CompareDiffPanel key={previewUrl}/> : tab === 0 ? <Filters key={previewUrl + ':' + revision} /> : tab === 1 ? <DistancePanel /> : <Depth send={() => toggle(1)} />}
   </div>;
 }
 

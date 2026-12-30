@@ -1,3 +1,4 @@
+import { CaseExport } from '../../components/layout/CaseExport';
 import { useEffect, useState } from 'react';
 import { useAiStore } from '../../store/useAiStore';
 import { aiAppendix } from '../../store/inspection';
@@ -57,6 +58,7 @@ export function InspectorView() {
           {label === 'AI Detection' && <span aria-hidden="true" className="mr-1 hidden sm:inline">✦</span>}{label}
         </button>)}
       </div>
+      <CaseExport />
       {mode === 'Graph & Map' ? <GraphPanel /> : mode === 'AI Detection' ? <AiDetection result={ai} /> : <>
       <RiskSummaryCard report={report} onStripClick={() => setActiveTab('sanitizer')} />
       {report.metadata.thumbnail && <LeakedThumbnailBox thumbnail={report.metadata.thumbnail} ratio={report.stats && report.stats.width / report.stats.height} />}

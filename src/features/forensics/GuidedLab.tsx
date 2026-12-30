@@ -1,3 +1,4 @@
+import { saveEvidence } from '../../components/layout/caseState';
 import { useEffect, useState } from 'react';
 import type { Layer, ScanResult } from '../../core/forensics/triage';
 import type { Box } from '../../core/forensics/anomalyHotspots';
@@ -31,7 +32,7 @@ function useScan(){
         if(!live || useWorkspaceStore.getState().originalBuffer!==originalBuffer) return;
         if('progress' in data) update(data.progress);
         else if('error' in data) reject(data.error);
-        else {finish(data);stop();}
+        else {saveEvidence(originalBuffer,{triage:data.report});finish(data);stop();}
       };
       worker.onerror=()=>reject('Scan unavailable. Try a smaller JPEG or PNG.');
       worker.postMessage(file??originalBuffer);

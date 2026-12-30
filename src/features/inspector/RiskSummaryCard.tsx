@@ -1,3 +1,5 @@
+import { Credentials } from './Credentials';
+import { useEvidence } from '../../components/layout/caseState';
 import { useState } from 'react';
 import { ArrowRight, BookOpen } from 'lucide-react';
 import { ActionButton } from '../../components/common/ActionButton';
@@ -8,6 +10,7 @@ import type { InspectResult } from '../../types/metadata';
 export function RiskSummaryCard({ report, onStripClick }: { report: InspectResult; onStripClick: () => void }) {
   const { metadata: m, risk, evidence: e } = report;
   const [expanded, setExpanded] = useState(false);
+  const {c2pa}=useEvidence();
   const exposure = { safe: 'Low', caution: 'Medium', high: 'High' }[risk.level];
   const j = e.jpeg;
   const gps = m.gps;
@@ -29,6 +32,7 @@ export function RiskSummaryCard({ report, onStripClick }: { report: InspectResul
           <span className="shrink-0 whitespace-nowrap font-mono text-3xl font-semibold">{risk.score}<span className="text-sm text-ink-secondary">/100</span></span>
           <p className="text-sm leading-relaxed">{m.totalTagCount} metadata fields · {m.fileSizeBytes.toLocaleString()} bytes</p>
         </div>
+        <Credentials />
         <ActionButton variant="primary" aria-expanded={expanded} className="w-full"
           onClick={() => setExpanded(!expanded)} icon={<BookOpen size={16} />}>
           {expanded ? 'Hide summary' : 'Summarize in Plain English'}
@@ -66,7 +70,7 @@ export function RiskSummaryCard({ report, onStripClick }: { report: InspectResul
         {e.timezone && <p><span className="text-caution">[TIMEZONE]</span> {e.timezone}</p>}
         {e.colorProfile && <p><span className="text-signal">[ICC]</span> {e.colorProfile}</p>}
         {e.auxiliary?.map(marker => <p key={marker}><span className="text-signal">[AUX]</span> {marker}</p>)}
-        {e.aiMarkers.map(marker => <p key={marker}><span className="text-caution">[MARKER]</span> {marker}</p>)}
+        {e.aiMarkers.filter(m=>!c2pa || !m.includes('C2PA')).map(marker => <p key={marker}><span className="text-caution">[MARKER]</span> {marker}</p>)}
         {!!j?.tables.length && <p><span className="text-signal">[DQT]</span> {j.tables.length} tables
           {j.quality && (j.standard ? ' · IJG standard ~' + j.quality + '%' : ' · Custom ~' + j.quality + '% IJG equivalent')}
           {j.rmse !== undefined && ' · RMSE ' + j.rmse.toFixed(2)}</p>}

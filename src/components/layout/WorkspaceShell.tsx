@@ -1,3 +1,4 @@
+import { useCompareRequest, ViewerHost } from './caseState';
 import { StageOverlay } from '../common/stageOverlay';
 import { useState, type ReactNode } from 'react';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
@@ -8,8 +9,10 @@ import { EmptyState } from '../common/EmptyState';
 import { InlineErrorBanner } from '../common/ToastBanner';
 
 export function WorkspaceShell({ children }: { children: ReactNode }) {
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
   const [overlay, setOverlay] = useState<HTMLDivElement | null>(null);
   const preview = useWorkspaceStore(s => s.previewUrl);
+  const canCompare = useWorkspaceStore(s => s.history.length > 0 && !s.isLoading && !!s.inspectResult);
   const layers = useWorkspaceStore(s => s.layers);
   const page = useWorkspaceStore(s => s.page);
   const navigate = useWorkspaceStore(s => s.navigate);
@@ -33,10 +36,14 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
       <Dropzone className="inline-flex bg-surface-1">Choose image</Dropzone>
     </section> : <div className="flex min-w-0 flex-col items-start gap-4 lg:flex-row">
       <div data-layers={layers} className="w-full min-w-0 lg:sticky lg:top-4 xl:top-20 lg:flex-1">
-        <CanvasViewport overlayRef={setOverlay} />
+        {canCompare && page!=='forensics' && <button type="button"
+          className="mb-2 rounded-control border border-border-subtle bg-surface-1 px-3 py-2 text-sm font-semibold hover:bg-surface-2"
+          onClick={()=>{useCompareRequest.setState(true);navigate('forensics');}}>Compare / A/B Diff →</button>}
+        <div ref={setHost} className="peer empty:hidden" />
+        <div className="peer-[:not(:empty)]:hidden"><CanvasViewport overlayRef={setOverlay} /></div>
       </div>
       <aside className="flex w-full flex-col gap-4 lg:w-[clamp(460px,36vw,560px)] lg:shrink-0">
-        <StageOverlay.Provider value={overlay}>{children}</StageOverlay.Provider>
+        <ViewerHost.Provider value={host}><StageOverlay.Provider value={overlay}>{children}</StageOverlay.Provider></ViewerHost.Provider>
       </aside>
     </div>}
   </main>;

@@ -1,3 +1,4 @@
+import { useEvidence } from '../../components/layout/caseState';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import type { ProvenanceGraphNode, ProvenanceGraphReport, OfflineMapPin } from '../../types/v3';
 import { WORLD_MAP_PATHS, WORLD_MAP_VIEWBOX, projectLatLngToMap } from '../../store/inspection';
@@ -51,7 +52,17 @@ export function EvidenceGraph({ report }: { report: ProvenanceGraphReport }) {
   const [pull, setPull] = useState({ id: '', x: 0, y: 0 });
   const frame = useRef(0);
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
-  const { nodes, edges, journey } = report;
+  const { c2pa } = useEvidence();
+  const { journey } = report;
+  const nodes = [...report.nodes], edges = [...report.edges];
+  const invalid = c2pa?.status === 'tampered_or_invalid';
+  if (c2pa && (invalid || c2pa.status === 'verified_cryptographic')) {
+    const label = invalid ? 'C2PA invalid' : 'C2PA verified';
+    nodes.push({ id:'signature', label, sublabel:c2pa.note, kind:'metadata', confidence:'verified', severity:invalid?'high':'info',
+      x:0, y:Math.min(...nodes.map(n=>n.y))-104,
+      details:[c2pa.note,c2pa.trust,c2pa.active?.issuer || '',...c2pa.validationStatus] });
+    edges.push({id:'credential',source:'image',target:'signature',style:'solid',label});
+  }
   const active = nodes.find(n => n.id === (hover || selected)) ?? nodes[0];
   const width = Math.max(...nodes.map(n => Math.abs(n.x))) + 89;
   const height = Math.max(...nodes.map(n => Math.abs(n.y))) + 64;
@@ -149,7 +160,7 @@ export function EvidenceGraph({ report }: { report: ProvenanceGraphReport }) {
               ? (dashed ? 22 : -22) / (Math.hypot(b.x-a.x, b.y-a.y) || 1) : 0;
             const cx = (a.x+b.x)/2 - bend*(b.y-a.y), cy = (a.y+b.y)/2 + bend*(b.x-a.x);
             return <path key={e.id} d={`M${a.x} ${a.y} Q${cx} ${cy} ${b.x} ${b.y}`}
-              fill="none" vectorEffect="non-scaling-stroke" stroke={dashed ? '#ccbaff' : '#86ceb8'}
+              fill="none" vectorEffect="non-scaling-stroke" stroke={invalid && e.target==='signature'?'#ff8585':dashed ? '#ccbaff' : '#86ceb8'}
               strokeWidth={bright ? 1.35 : 1} opacity={bright ? .62 : .14}
               strokeDasharray={dashed ? '4 5' : undefined}><title>{e.label}</title></path>;
           })}
@@ -170,7 +181,7 @@ export function EvidenceGraph({ report }: { report: ProvenanceGraphReport }) {
               <circle r={r} fill="currentColor" style={{ filter: 'drop-shadow(0 0 7px currentColor)' }} />
               <text textAnchor="middle" y={r + 29} fontSize="23" fontWeight="600"
                 fill={focused ? '#fff' : '#c3d2ce'} stroke="var(--sky)" strokeWidth="6" paintOrder="stroke">
-                {captions[n.kind] ?? n.label}
+                {n.id==='signature'?n.label:captions[n.kind] ?? n.label}
               </text>
             </g>;
           })}
@@ -178,7 +189,7 @@ export function EvidenceGraph({ report }: { report: ProvenanceGraphReport }) {
       </svg>
       <p className="text-xs text-ink-secondary">Solid · Verified in file · Dashed · Inferred</p>
       {active && <div key={active.id} aria-live="polite" className="max-h-44 space-y-1 overflow-auto rounded-control bg-surface-2 p-3 font-mono text-xs">
-        <strong>{active.label}</strong> <Confidence value={active.confidence} />
+        <strong>{active.label}</strong> {active.id!=='signature' && <Confidence value={active.confidence} />}
         {active.details.map((line,i) => <p key={i}>{line}</p>)}
       </div>}
       {report.summaryNotes.map(note => <p key={note} className="text-xs text-ink-secondary">{note}</p>)}

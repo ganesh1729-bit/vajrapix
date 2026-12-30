@@ -1,2 +1,2 @@
 /assets/ai.worker-*.js
-  Content-Security-Policy: connect-src 'self' https://huggingface.co https://cdn-lfs.huggingface.co https://*.hf.co
+  Content-Security-Policy: script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net/npm/; worker-src 'self' blob:; connect-src 'self' https://huggingface.co https://cdn-lfs.huggingface.co https://*.hf.co https://cdn.jsdelivr.net/npm/

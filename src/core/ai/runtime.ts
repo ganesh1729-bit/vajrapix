@@ -13,11 +13,16 @@ export interface ModelOptions {
   backend?: AiBackend;
 }
 
-export const workerPolicy = "connect-src 'self' https://huggingface.co https://cdn-lfs.huggingface.co https://*.hf.co";
+export const workerPolicy = "script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net/npm/; worker-src 'self' blob:; connect-src 'self' https://huggingface.co https://cdn-lfs.huggingface.co https://*.hf.co https://cdn.jsdelivr.net/npm/";
+
+function isOrtRuntime(url: URL) {
+  return url.origin === 'https://cdn.jsdelivr.net' && !url.search
+    && /^\/npm\/onnxruntime-web@[\w.-]+\/dist\/ort-wasm-[\w.-]+\.(?:mjs|wasm)$/.test(url.pathname);
+}
 
 function trusted(url: URL) {
   return url.protocol === 'https:' && !url.port && (url.hostname === 'huggingface.co'
-    || url.hostname === 'cdn-lfs.huggingface.co' || url.hostname.endsWith('.hf.co'));
+    || url.hostname === 'cdn-lfs.huggingface.co' || url.hostname.endsWith('.hf.co') || isOrtRuntime(url));
 }
 
 // Worker scripts have their own CSP. Only allow automatic redirects when the
@@ -44,7 +49,7 @@ export async function modelFetch(input: RequestInfo | URL, init?: RequestInit) {
   const response = await fetch(request.url, {
     method: request.method, headers, signal: request.signal, cache: request.cache,
     credentials: 'omit', referrerPolicy: 'no-referrer',
-    redirect: await redirectsProtected() ? 'follow' : 'error',
+    redirect: !isOrtRuntime(url) && await redirectsProtected() ? 'follow' : 'error',
   });
   if (response.url && !trusted(new URL(response.url))) throw new Error('Blocked model redirect.');
   return response;
@@ -52,8 +57,8 @@ export async function modelFetch(input: RequestInfo | URL, init?: RequestInit) {
 
 env.allowLocalModels = false;
 env.useBrowserCache = true;
-// Use ORT's bundled factory and Vite-resolved local WASM asset.
-if (env.backends?.onnx.wasm) env.backends.onnx.wasm.wasmPaths = undefined;
+// Keep Transformers.js's version-matched jsDelivr URLs. It loads and caches
+// the runtime when the first ONNX session is created.
 env.logLevel = LogLevel.WARNING;
 env.fetch = modelFetch;
 

@@ -16,7 +16,8 @@ export function PrivacyView() {
         <section>
           <h2>What the network is used for</h2>
           <p className="max-w-prose">Your browser downloads the app and caches it for offline use.
-            AI and OCR tools may download additional files, including models from Hugging Face.
+            When you run an AI tool, it may download model weights from Hugging Face and ONNX Runtime files from jsDelivr.
+            Running OCR may download language data.
             Clearing site data can trigger new downloads. External links open sites with their own privacy policies.</p>
         </section>
         <section>

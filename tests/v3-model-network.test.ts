@@ -46,11 +46,33 @@ it('clears empty and partial repositories offline, including other precisions', 
 });
 
 it('keeps the page offline and deploys the exact worker redirect allowlist', () => {
-  expect(readFileSync('index.html', 'utf8')).toContain("connect-src 'none';");
+  const page = readFileSync('index.html', 'utf8');
+  expect(page).toContain("connect-src 'none';");
+  expect(page).not.toContain('cdn.jsdelivr.net');
   expect(readFileSync('public/_headers', 'utf8')).toContain('Content-Security-Policy: ' + workerPolicy);
   expect(headers[0]?.headers[0]?.value).toBe(workerPolicy);
-  expect(workerPolicy.split(' ')).toEqual(['connect-src', "'self'", 'https://huggingface.co',
-    'https://cdn-lfs.huggingface.co', 'https://*.hf.co']);
+  expect(workerPolicy.split('; ')).toEqual([
+    "script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net/npm/",
+    "worker-src 'self' blob:",
+    "connect-src 'self' https://huggingface.co https://cdn-lfs.huggingface.co https://*.hf.co https://cdn.jsdelivr.net/npm/",
+  ]);
+});
+
+it('allows versioned ORT runtime files from jsDelivr without following redirects', async () => {
+  const fetch = vi.fn().mockResolvedValue(new Response());
+  vi.stubGlobal('fetch', fetch);
+  const cdn = 'https://cdn.jsdelivr.net/npm/';
+  for (const extension of ['wasm', 'mjs']) {
+    const url = cdn + 'onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.asyncify.' + extension;
+    await modelFetch(url);
+    expect(fetch).toHaveBeenLastCalledWith(url, expect.objectContaining({
+      method: 'GET', redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer',
+    }));
+    await expect(modelFetch(url + '?data=example')).rejects.toThrow(/unsafe/);
+    await expect(modelFetch(url, { method: 'POST', body: 'example' })).rejects.toThrow(/unsafe/);
+  }
+  await expect(modelFetch(cdn + 'other-package@1.0.0/dist/ort-wasm-test.wasm')).rejects.toThrow(/unsafe/);
+  expect(fetch).toHaveBeenCalledTimes(2);
 });
 
 it('refuses redirects without worker CSP, and rejects a disallowed response URL', async () => {

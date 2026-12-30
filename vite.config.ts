@@ -1,9 +1,62 @@
+import { readdir, readFile, stat } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { headers } from './vercel.json';
-import type { PreviewServer, ViteDevServer } from 'vite';
+import type { Plugin, PreviewServer, ViteDevServer } from 'vite';
+
+const assetSizeLimit = 25 * 1024 * 1024;
+const ortWasmAsset = /(?:^|\/)ort-wasm-[\w.-]+\.wasm$/;
+
+function omitOrtWasm(): Plugin {
+  return {
+    name: 'omit-cdn-ort-wasm',
+    apply: 'build',
+    generateBundle: {
+      order: 'post',
+      handler(_options, bundle) {
+        // Transformers.js supplies its own version-matched jsDelivr URLs.
+        for (const [name, entry] of Object.entries(bundle)) {
+          if (entry.type === 'asset' && ortWasmAsset.test(name)) delete bundle[name];
+        }
+      },
+    },
+  };
+}
+
+function verifyCloudflareAssets(): Plugin {
+  let outDir: string;
+  let verify: boolean;
+  return {
+    name: 'verify-cloudflare-assets',
+    apply: 'build',
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+      verify = config.build.write;
+    },
+    // Run after Workbox writes the service worker and Vite copies public assets.
+    closeBundle: {
+      order: 'post',
+      sequential: true,
+      async handler() {
+        if (!verify) return;
+        for (const entry of await readdir(outDir, { recursive: true, withFileTypes: true })) {
+          if (entry.isDirectory()) continue;
+          const path = join(entry.parentPath, entry.name);
+          if ((await stat(path)).size >= assetSizeLimit) {
+            this.error(`${path} must be smaller than 25 MiB for Cloudflare Workers.`);
+          }
+        }
+        const serviceWorker = await readFile(join(outDir, 'sw.js'), 'utf8');
+        if (/\burl\s*:\s*['"][^'"]*(?:ort-wasm-|tesseract-core)[^'"]*['"]/.test(serviceWorker)) {
+          this.error('sw.js must exclude ONNX and Tesseract runtimes from its precache.');
+        }
+      },
+    },
+  };
+}
 
 function workerHeaders(server: ViteDevServer | PreviewServer) {
   server.middlewares.use((req, res, next) => {
@@ -24,6 +77,7 @@ const vaultFileHandler = {
 export default defineConfig({
   plugins: [
     { name: 'ai-worker-csp', configureServer: workerHeaders, configurePreviewServer: workerHeaders },
+    omitOrtWasm(),
     react(),
     tailwindcss(),
     VitePWA({
@@ -48,7 +102,7 @@ export default defineConfig({
         // Only cache large inference runtimes when the corresponding engine is used.
         globIgnores: ['**/ort-wasm-*.wasm', '**/tesseract-core*.js', '**/tesseract-core*.wasm'],
         runtimeCaching: [{
-          urlPattern: /\/assets\/(?:ort-wasm-[\w.-]+\.wasm|tesseract-core-[\w.-]+\.js)$/,
+          urlPattern: /\/assets\/tesseract-core-[\w.-]+\.js$/,
           handler: 'CacheFirst',
           options: { cacheName: 'vajrapix-ai-runtimes', expiration: { maxEntries: 4 } },
         }],
@@ -56,6 +110,7 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       },
     }),
+    verifyCloudflareAssets(),
   ],
   worker: {
     format: 'es',

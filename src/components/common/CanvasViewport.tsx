@@ -3,13 +3,13 @@ import { createPeekControl } from './peek';
 import { viewportFit } from './viewportFit';
 import { ImageTray } from './ImageTray';
 import { ViewportToolbar } from './ViewportToolbar';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { ViewportFooter } from './ViewportFooter';
 import { ForensicLoupe, type LensControls } from '../../features/forensics/ForensicLoupe';
 import { defaults, ForensicToolbar, RegionsOverlay, useStageSelection } from '../../features/forensics/ForensicStage';
 
-export function CanvasViewport({ overlayRef }: { overlayRef: React.Ref<HTMLDivElement> }) {
+export const CanvasViewport = memo(function CanvasViewport({ overlayRef }: { overlayRef: React.Ref<HTMLDivElement> }) {
   const previewUrl = useWorkspaceStore((s) => s.previewUrl);
   const processedUrl = useWorkspaceStore((s) => s.processedUrl);
   const processedMeta = useWorkspaceStore((s) => s.processedMeta);
@@ -161,6 +161,14 @@ export function CanvasViewport({ overlayRef }: { overlayRef: React.Ref<HTMLDivEl
     dragRef.current.active = false;
   };
 
+  const resetPan = useCallback(() => setPan({ x: 0, y: 0 }), []);
+  const adjustZoom = useCallback((next: React.SetStateAction<number>) => {
+    manualZoom.current = true;
+    resetPan();
+    setZoom(next);
+  }, [resetPan]);
+  const toggleSplit = useCallback(() => setCompareSplit(showSplit ? 100 : 50), [showSplit]);
+  const digest = useWorkspaceStore(s => s.inspectResult?.sha256);
   const original = peekOriginal || Boolean(lab && settings.original);
   const displayProcessed = Boolean(processedUrl) && !original;
   const activeUrl = displayProcessed ? processedUrl : previewUrl;
@@ -168,15 +176,15 @@ export function CanvasViewport({ overlayRef }: { overlayRef: React.Ref<HTMLDivEl
   const transform = `translate(${pan.x}px, ${pan.y}px)`;
 
   return (
-    <div className="preview-column flex min-w-0 flex-col gap-2"
+    <div data-zoomed={zoom > fitZoom + 0.0001} className="preview-column flex min-w-0 flex-col gap-2"
       style={{ '--ratio': (width || 1) / (height || 1), '--native': (width || 1) * zoom + 'px' } as React.CSSProperties}>
       <ViewportToolbar picker={picker}
         peek={hasOutput ? peek.handlers : undefined} peeking={original}
         canCompare={canCompare && !original}
-        showSplit={showSplit} toggleSplit={() => setCompareSplit(showSplit ? 100 : 50)}
+        showSplit={showSplit} toggleSplit={toggleSplit}
         compareSplit={compareSplit} setCompareSplit={setCompareSplit}
-        zoom={zoom} setZoom={next => { manualZoom.current = true; setPan({ x: 0, y: 0 }); setZoom(next); }} fitToStage={fitToStage}
-        resetPan={() => setPan({ x: 0, y: 0 })}
+        zoom={zoom} setZoom={adjustZoom} fitToStage={fitToStage}
+        resetPan={resetPan}
       />
       {lab && <ForensicToolbar value={settings} change={patch => configure(prev => ({ ...prev, ...patch }))}
         hasLayer={hasLayer} hasRegions={hasRegions} peeking={peekOriginal} />}
@@ -255,6 +263,9 @@ export function CanvasViewport({ overlayRef }: { overlayRef: React.Ref<HTMLDivEl
               </>}
             </div>
           )}
+          {dimensions && digest && <div aria-hidden="true" className="photo-scan">
+            <span>{dimensions.width} × {dimensions.height} · SHA-256 {digest.slice(0, 8)}</span>
+          </div>}
           {!!power && <ForensicLoupe controls={lens} stage={frame} photo={photo} output={output}
             power={power} preview={lab?.preview} split={canCompare ? compareSplit : 100}
             opacity={opacity} />}
@@ -264,4 +275,4 @@ export function CanvasViewport({ overlayRef }: { overlayRef: React.Ref<HTMLDivEl
       <ViewportFooter name={name} peekOriginal={original} showSplit={showSplit && !original} />
     </div>
   );
-}
+});

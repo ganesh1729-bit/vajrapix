@@ -1,11 +1,9 @@
 import { CaseExport } from '../../components/layout/CaseExport';
-import { useEffect, useState } from 'react';
+import { lazy, useEffect, useState } from 'react';
 import { useAiStore } from '../../store/useAiStore';
 import { aiAppendix } from '../../store/inspection';
 import { imageEngine } from '../../workers/workerClient';
 import type { ProvenanceGraphReport } from '../../types/v3';
-import { AiDetection } from './AiDetection';
-import { EvidenceGraph } from './EvidenceGraph';
 import { Download } from 'lucide-react';
 import { ActionButton } from '../../components/common/ActionButton';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
@@ -15,6 +13,9 @@ import { buildForensicReportJson } from './detectiveHelpers';
 import { LeakedThumbnailBox } from './LeakedThumbnailBox';
 import { MetadataTable } from './MetadataTable';
 import { RiskSummaryCard } from './RiskSummaryCard';
+
+const EvidenceGraph = lazy(() => import('./EvidenceGraph').then(m => ({ default: m.EvidenceGraph })));
+const AiDetection = lazy(() => import('./AiDetection').then(m => ({ default: m.AiDetection })));
 
 export function InspectorView() {
   const original = useWorkspaceStore(s => s.inspectResult);
@@ -27,6 +28,19 @@ export function InspectorView() {
   const source = useWorkspaceStore(s => s.originalBuffer);
   const setActiveTab = useWorkspaceStore(s => s.setActiveTab);
   const toast = useWorkspaceStore(s => s.showToast);
+  const [statsError, setStatsError] = useState(false);
+  useEffect(() => {
+    if (mode !== 'Overview' || !source || !original || original.stats) return;
+    let live = true;
+    setStatsError(false);
+    const timer = setTimeout(() => {
+      void imageEngine.measurePixels(source).then(stats => {
+        if (live && useWorkspaceStore.getState().inspectResult === original)
+          useWorkspaceStore.setState({ inspectResult: { ...original, stats } });
+      }, () => { if (live) setStatsError(true); });
+    }, 150);
+    return () => { live = false; clearTimeout(timer); };
+  }, [mode, original, source]);
   if (!report || !source) return null;
 
   const optics = Object.entries({
@@ -69,6 +83,7 @@ export function InspectorView() {
             <dd className="break-words text-value">{value}</dd></div>)}
         </dl>
       </section>}
+      {!report.stats && <p role="status" className="text-xs">{statsError ? 'Histogram unavailable. Try reopening a smaller image.' : 'Measuring pixels locally…'}</p>}
       <BinaryChunksPanel report={report} />
       <MetadataTable metadata={report.metadata} source={source} />
       <div className="flex flex-wrap items-center gap-2">

@@ -1,8 +1,9 @@
+import { memo } from 'react';
 import { Loader2 } from 'lucide-react';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { formatBytes, formatMimeShort } from '../../utils/format';
 
-export function ViewportFooter({ name, peekOriginal, showSplit }: {
+export const ViewportFooter = memo(function ViewportFooter({ name, peekOriginal, showSplit }: {
   name: string;
   peekOriginal: boolean;
   showSplit: boolean;
@@ -67,4 +68,4 @@ export function ViewportFooter({ name, peekOriginal, showSplit }: {
       </div>
     </div>
   );
-}
+});

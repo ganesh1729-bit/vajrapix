@@ -1,11 +1,8 @@
 import { listenHistory } from './core/navigation/router';
-import { PrivacyView } from './features/pages/PrivacyView';
-import { ContactView } from './features/pages/ContactView';
-import { SettingsView } from './features/pages/SettingsView';
 import { useAiStore } from './store/useAiStore';
-import { VaultView } from './features/vault/VaultView';
+
 import { useFileLaunch } from './features/vault/useFileLaunch';
-import { Component, useEffect, type ErrorInfo, type ReactNode } from 'react';
+import { lazy, Suspense, Component, useEffect, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
 import { ActionButton } from './components/common/ActionButton';
 import { GlobalDropOverlay } from './components/common/Dropzone';
@@ -13,12 +10,17 @@ import { PanelCard } from './components/common/PanelCard';
 import { InlineErrorBanner, ToastBanner } from './components/common/ToastBanner';
 import { Navbar } from './components/layout/Navbar';
 import { WorkspaceShell } from './components/layout/WorkspaceShell';
-import { ConvertView } from './features/convert/ConvertView';
-import { ForensicsView } from './features/forensics/ForensicsView';
-import { InspectorView } from './features/inspector/InspectorView';
-import { SanitizerView } from './features/sanitizer/SanitizerView';
-import { WatermarkView } from './features/watermark/WatermarkView';
 import { useWorkspaceStore, type WorkspaceTab } from './store/useWorkspaceStore';
+
+const PrivacyView = lazy(() => import('./features/pages/PrivacyView').then(m => ({ default: m.PrivacyView })));
+const ContactView = lazy(() => import('./features/pages/ContactView').then(m => ({ default: m.ContactView })));
+const SettingsView = lazy(() => import('./features/pages/SettingsView').then(m => ({ default: m.SettingsView })));
+const VaultView = lazy(() => import('./features/vault/VaultView').then(m => ({ default: m.VaultView })));
+const ConvertView = lazy(() => import('./features/convert/ConvertView').then(m => ({ default: m.ConvertView })));
+const ForensicsView = lazy(() => import('./features/forensics/ForensicsView').then(m => ({ default: m.ForensicsView })));
+const InspectorView = lazy(() => import('./features/inspector/InspectorView').then(m => ({ default: m.InspectorView })));
+const SanitizerView = lazy(() => import('./features/sanitizer/SanitizerView').then(m => ({ default: m.SanitizerView })));
+const WatermarkView = lazy(() => import('./features/watermark/WatermarkView').then(m => ({ default: m.WatermarkView })));
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -145,20 +147,24 @@ export function App() {
     <AppErrorBoundary>
       <div className="flex min-h-screen bg-surface-0 text-ink-primary">
         <Navbar>
-          {page === 'privacy' || page === 'settings' || page === 'contact' ? (
-            <main className="info-page w-full space-y-6 px-5 py-6 text-sm lg:px-8">
-              <InlineErrorBanner />
-              {page === 'privacy' ? <PrivacyView /> : page === 'settings' ? <SettingsView /> : <ContactView />}
-            </main>
-          ) : vaultOnly ? (
-            <main className="mx-auto w-full max-w-xl px-4 py-8">
-              <VaultView key={revision} />
-            </main>
-          ) : (
-            <WorkspaceShell>
-              {ready && <ActiveToolPanel key={String(preview) + revision} />}
-            </WorkspaceShell>
-          )}
+          <Suspense fallback={<p role="status" className="p-5">Loading workspace…</p>}>
+            {page === 'privacy' || page === 'settings' || page === 'contact' ? (
+              <main className="info-page w-full space-y-6 px-5 py-6 text-sm lg:px-8">
+                <InlineErrorBanner />
+                <Suspense fallback={<p role="status">Loading page…</p>}>
+                  {page === 'privacy' ? <PrivacyView /> : page === 'settings' ? <SettingsView /> : <ContactView />}
+                </Suspense>
+              </main>
+            ) : vaultOnly ? (
+              <main className="mx-auto w-full max-w-xl px-4 py-8">
+                <VaultView key={revision} />
+              </main>
+            ) : (
+              <WorkspaceShell>
+                {ready && <ActiveToolPanel key={String(preview) + revision} />}
+              </WorkspaceShell>
+            )}
+          </Suspense>
         </Navbar>
         <GlobalDropOverlay />
         <ToastBanner />

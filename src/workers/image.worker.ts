@@ -69,7 +69,10 @@ const workerApi = {
     const bytes = encodeExactPng(pixels);
     return Comlink.transfer({ bytes, report }, [bytes]);
   },
-  async inspectImage(buffer: ArrayBuffer, filename = ''): Promise<InspectResponse> {
+  async measurePixels(buffer: ArrayBuffer) {
+    return pixelStats(await decode(buffer));
+  },
+  async inspectImage(buffer: ArrayBuffer, filename = '', includeStats = true): Promise<InspectResponse> {
     const [metadata, digest] = await Promise.all([
       parseImageMetadata(buffer),
       crypto.subtle.digest('SHA-256', buffer),
@@ -80,7 +83,7 @@ const workerApi = {
     const summary = plainEnglishSummary(metadata, evidence, risk);
     const report: InspectResponse = { summary, optical: v2.analyzeOpticalMetadata(metadata, buffer), metadata, risk, evidence, sha256, filename };
     try {
-      report.stats = pixelStats(await decode(buffer));
+      if (includeStats) report.stats = pixelStats(await decode(buffer));
     } catch {
       // Header inspection still works for files without decodable pixels.
     }

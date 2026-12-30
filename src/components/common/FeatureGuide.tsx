@@ -77,7 +77,7 @@ export function FeatureGuide() {
         ))}
       </div>
       <footer className="mt-8 border-t border-border-subtle pt-4 text-center text-sm text-ink-secondary">
-        Built by <a className="underline underline-offset-4" href="https://x.com/GaneshKagarwal"
+        Built by <a className="inline-flex min-h-11 items-center underline underline-offset-4" href="https://x.com/GaneshKagarwal"
           target="_blank" rel="noopener noreferrer">@GaneshKagarwal</a>
       </footer>
     </section>

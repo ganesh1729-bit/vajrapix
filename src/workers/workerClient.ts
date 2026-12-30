@@ -101,9 +101,13 @@ export const imageEngine = {
   createEncryptedPdf: (input: Parameters<ImageWorkerApi['createEncryptedPdf']>[0]) => request(w => w.createEncryptedPdf(input)),
   recipientBytes: (input: Parameters<ImageWorkerApi['recipientBytes']>[0]) => request(w => w.recipientBytes(input)),
   privateKey: (input: Parameters<ImageWorkerApi['privateKey']>[0]) => request(w => w.privateKey(input)),
-  inspectImage(buffer: ArrayBuffer, filename = ''): Promise<InspectResponse> {
+  measurePixels(buffer: ArrayBuffer) {
     const copy = cloneForTransfer(buffer);
-    return request(worker => worker.inspectImage(Comlink.transfer(copy, [copy]), filename));
+    return request(worker => worker.measurePixels(Comlink.transfer(copy, [copy])));
+  },
+  inspectImage(buffer: ArrayBuffer, filename = '', includeStats = true): Promise<InspectResponse> {
+    const copy = cloneForTransfer(buffer);
+    return request(worker => worker.inspectImage(Comlink.transfer(copy, [copy]), filename, includeStats));
   },
 
   convertImage(buffer: ArrayBuffer, options: ConversionOptions): Promise<ConversionResult> {

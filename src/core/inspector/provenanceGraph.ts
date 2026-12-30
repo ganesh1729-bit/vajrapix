@@ -75,8 +75,8 @@ export function buildProvenanceGraph(
     return 0;
   };
   const length = bytes.byteLength;
-  const width = result.stats?.width || dimension(0);
-  const height = result.stats?.height || dimension(1);
+  const width = result.stats?.width || result.dimensions?.width || dimension(0);
+  const height = result.stats?.height || result.dimensions?.height || dimension(1);
   const size = length >= 1000 ? (length / 1000).toFixed(1) + ' KB' : length + ' B';
   add('format', 'Format & Container', [gif ? signature : current.medium, jpeg?.frame ?? '']);
   add('dimensions', 'Dimensions & Size', [width && height ? `${width}×${height} · ${size}` : size, length + ' bytes']);

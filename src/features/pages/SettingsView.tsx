@@ -1,3 +1,4 @@
+import { TactileToggle } from '../../components/common/TactileToggle';
 import { ModelTrigger } from '../../components/common/AiModelsDrawer';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 
@@ -27,10 +28,9 @@ export function SettingsView() {
           choose={value => configure({ preference: value })} />
         <Choice title="Sidebar default" values={['expanded', 'collapsed']} current={collapsed ? 'collapsed' : 'expanded'}
           choose={value => configure({ collapsed: value === 'collapsed' })} />
-        <label className="flex items-center justify-between border-t border-border-subtle pt-5 font-semibold">3D Layer Stack
-          <input className="size-5 accent-accent" type="checkbox" checked={layers}
-            onChange={e => configure({ layers: e.target.checked })} />
-        </label>
+        <div className="border-t border-border-subtle pt-4">
+          <TactileToggle label="3D Layer Stack" checked={layers} onChange={value => configure({ layers: value })} />
+        </div>
       </section>
       <section className="flex flex-col items-start gap-4">
         <div>

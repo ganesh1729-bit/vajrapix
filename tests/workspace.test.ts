@@ -78,6 +78,8 @@ it('moves URL ownership on selection, re-inspects and revokes removed and cleare
   const { load, inspect, revoke } = session();
   await load('a');
   const a = state().previewUrl!;
+  expect(inspect).toHaveBeenCalledWith(state().originalBuffer, 'a', false);
+  expect(state().inspectResult?.dimensions).toEqual({ width: 20, height: 40 });
   expect(state().history).toHaveLength(0);
   await load('b');
   const b = state().previewUrl!;

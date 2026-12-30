@@ -3,16 +3,13 @@ import {
 
   ArrowRightLeft,
   Eraser,
-  FlaskConical,
   ImageUp,
   ScanEye,
   SearchCode,
   Stamp,
 } from 'lucide-react';
-import { useState } from 'react';
 import { useWorkspaceStore, type WorkspaceTab } from '../../store/useWorkspaceStore';
-import { generateSampleLeakyPng } from '../../utils/sampleImage';
-import { ActionButton } from './ActionButton';
+import { SampleButton } from './SampleButton';
 import { Dropzone } from './Dropzone';
 import { PanelCard } from './PanelCard';
 
@@ -58,27 +55,8 @@ const TOOL_HIGHLIGHTS: ReadonlyArray<{
 ];
 
 export function EmptyState() {
-  const loadImageBuffer = useWorkspaceStore((s) => s.loadImageBuffer);
-  const active = useWorkspaceStore((s) => s.activeTab);
-  const setError = useWorkspaceStore((s) => s.setError);
-  const [generating, setGenerating] = useState(false);
-
-  const handleLoadSample = async () => {
-    setGenerating(true);
-    try {
-      const sample = await generateSampleLeakyPng();
-      if (useWorkspaceStore.getState().previewUrl) return;
-      await loadImageBuffer(sample.buffer, sample.name, sample.mimeType);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Failed to generate synthetic sample PNG.'
-      );
-    } finally {
-      setGenerating(false);
-    }
-  };
-
-  const tool = TOOL_HIGHLIGHTS.find(item => item.tab === active)!;
+  const active = useWorkspaceStore(s => s.activeTab);
+  const tool = TOOL_HIGHLIGHTS.find(item => item.tab === active) ?? TOOL_HIGHLIGHTS[0]!;
   return (
     <div className="mx-auto my-auto w-full max-w-[1440px] py-3 sm:py-8">
       <div className="flex items-center gap-2 mb-4 font-mono text-xs uppercase tracking-widest">
@@ -91,13 +69,11 @@ export function EmptyState() {
           </div>
           <h1 className="text-3xl sm:text-5xl font-bold tracking-tight">Drop an image here</h1>
           <p className="mt-4 max-w-xl text-ink-secondary">{tool.desc}</p>
-          <div className="mt-8 flex flex-col gap-4 sm:flex-row sm:items-center">
+          <div className="mt-8 flex flex-col gap-4 sm:flex-wrap sm:flex-row sm:items-center">
             <Dropzone className="inline-flex gap-2 bg-accent text-accent-ink hover:bg-accent-hover">
               <ImageUp size={18} /> Choose image
             </Dropzone>
-            <ActionButton onClick={handleLoadSample} isLoading={generating} icon={<FlaskConical size={16} />}>
-              Try sample leaky image
-            </ActionButton>
+            <SampleButton />
           </div>
           <p className="mt-4 text-sm text-ink-secondary">Paste with Ctrl or ⌘ + V · PNG, JPEG, WebP, GIF or BMP</p>
         </div>

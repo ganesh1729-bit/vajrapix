@@ -7,7 +7,7 @@ import {
   Plus,
   Square,
 } from 'lucide-react';
-import type { Dispatch, SetStateAction } from 'react';
+import { memo, type Dispatch, type SetStateAction } from 'react';
 import type { createPeekControl } from './peek';
 
 const MAX_ZOOM = 8;
@@ -27,7 +27,7 @@ interface ToolbarProps {
   fitToStage: () => void;
 }
 
-export function ViewportToolbar({
+export const ViewportToolbar = memo(function ViewportToolbar({
   picker, peek, peeking, canCompare, showSplit, toggleSplit, compareSplit, setCompareSplit,
   zoom, setZoom, resetPan, fitToStage,
 }: ToolbarProps) {
@@ -115,4 +115,4 @@ export function ViewportToolbar({
         </div>
       </div>
   );
-}
+});

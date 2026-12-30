@@ -1,3 +1,4 @@
+import { LayerJogWheel } from './LayerJogWheel';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
@@ -38,6 +39,10 @@ export function ImageTray({ children, zoomed }: { children: ReactNode; zoomed: b
         </button>;
       })}
       {children}
+      {expanded && count > 1 && <LayerJogWheel count={count} index={index} select={next => {
+        const target = history[next > index ? next - 1 : next];
+        if (next !== index && target) void select(target.previewUrl);
+      }} />}
     </div>
     {count > 1 && <div role="group" aria-label="Image layers"
       className="flex max-w-full flex-wrap items-center justify-center self-center rounded-full border border-border-ink bg-surface-1 px-1 text-xs font-semibold">

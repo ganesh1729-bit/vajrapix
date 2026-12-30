@@ -61,7 +61,7 @@ export function RiskSummaryCard({ report, onStripClick }: { report: InspectResul
           <p className="py-2">{f.detail}</p>
         </details>)}
         {gps && <p className="text-leak">[GPS] {gps.latitude}, {gps.longitude} {gps.altitude !== undefined && '· ' + gps.altitude + ' m'}
-          {' '}<a className="underline" href={gps.googleMapsUrl} rel="noopener noreferrer" target="_blank">Open in Google Maps (shares coordinates)</a>
+          {' '}<a className="inline-flex min-h-11 items-center underline" href={gps.googleMapsUrl} rel="noopener noreferrer" target="_blank">Open in Google Maps (shares coordinates)</a>
         </p>}
         {fields.length > 0 && <p><span className="text-signal">[TAGS]</span> {fields.join(' · ')}</p>}
         {e.filenameLeaks.length > 0 && <p className="break-all"><span className="text-caution">[FILE]</span> {report.filename}</p>}

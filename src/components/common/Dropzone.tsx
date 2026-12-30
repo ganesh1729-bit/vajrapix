@@ -1,8 +1,9 @@
-import { BatchDialog } from './BatchDialog';
 import { Upload } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { isSupportedImageFile } from '../../utils/format';
+
+const BatchDialog = lazy(() => import('./BatchDialog').then(m => ({ default: m.BatchDialog })));
 
 function acceptsFile(file: File) {
   return /\.vj(\.png)?$/i.test(file.name) || isSupportedImageFile(file);
@@ -112,7 +113,7 @@ export function GlobalDropOverlay() {
     };
   }, [loadImageFile, showToast, setError, setBatch]);
 
-  if (batch.length) return <BatchDialog key={batchId} files={batch} close={() => setBatch([])} />;
+  if (batch.length) return <Suspense fallback={<p role="status">Opening batch…</p>}><BatchDialog key={batchId} files={batch} close={() => setBatch([])} /></Suspense>;
   if (!isDragging) return null;
 
   return (

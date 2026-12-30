@@ -1,3 +1,4 @@
+import { TactileToggle } from '../../components/common/TactileToggle';
 import { useLayoutEffect } from 'react';
 import { create } from 'zustand';
 import { minLoupe, maxLoupe } from '../../components/common/loupe';
@@ -82,10 +83,8 @@ export function ForensicToolbar({ value, change, hasLayer, hasRegions, peeking }
         onChange={e => change({ opacity: +e.target.value })} />
       <span className="w-8 font-mono">{value.opacity}%</span>
     </label>
-    {hasRegions && <label className="flex items-center gap-1">
-      <input type="checkbox" checked={value.overlay} onChange={() => change({ overlay: !value.overlay })} />
-      Regions / Clones
-    </label>}
+    {hasRegions && <div><TactileToggle label="Regions / Clones" checked={value.overlay}
+      onChange={overlay => change({ overlay })} /></div>}
     <div className="flex flex-wrap items-center gap-2">
     <label className="flex items-center gap-1">Loupe
       <select aria-label="Magnifier Loupe" className="rounded-control bg-surface-2 p-1 font-mono"

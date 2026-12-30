@@ -112,6 +112,7 @@ export interface InspectResult {
   evidence: BinaryEvidence;
   summary?: { verdict: string; paragraphs: string[] };
   sha256: string;
+  dimensions?: { width: number; height: number };
   stats?: PixelStats;
   filename: string;
 }

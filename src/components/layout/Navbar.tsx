@@ -1,6 +1,8 @@
 import { Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun, X } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
-import { tool, tools, type PageId } from '../../config/tools';
+import { ToolLinks, UtilityFooter } from './ToolLinks';
+import { SampleButton } from '../common/SampleButton';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { tool, type PageId } from '../../config/tools';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { AiModelsDrawer, ModelTrigger } from '../common/AiModelsDrawer';
 import { Dropzone } from '../common/Dropzone';
@@ -25,7 +27,7 @@ export function Navbar({ children }: { children: ReactNode }) {
   const clear = useWorkspaceStore(s => s.clearImage);
   const [modal, open] = useState<'search' | 'menu' | null>(null);
   const close = () => open(null);
-  const go = (id: PageId) => { close(); navigate(id); };
+  const go = useCallback((id: PageId) => { open(null); navigate(id); }, [navigate]);
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
       if (paletteShortcut(event)) open(value => value === 'search' ? null : 'search');
@@ -44,22 +46,6 @@ export function Navbar({ children }: { children: ReactNode }) {
     const rail = collapsed && !mobile;
     const action = mobile ? 'Close menu' : rail ? 'Expand sidebar' : 'Collapse sidebar';
     const Toggle = mobile ? X : rail ? PanelLeftOpen : PanelLeftClose;
-    const link = (item: typeof tools[number]) => (
-      <a key={item.id} href={item.route} title={item.label} aria-label={item.label}
-        aria-current={item.id === page ? 'page' : undefined}
-        onClick={e => {
-          if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-          e.preventDefault();
-          go(item.id);
-        }}
-        className={'flex min-h-10 items-center gap-2.5 rounded-table p-1.5 hover:bg-surface-2 ' +
-          (rail ? 'justify-center ' : '') + (item.id === page ? 'bg-surface-2 font-bold' : 'font-medium')}>
-        <span className={'tool-icon grid size-7 place-items-center rounded-table bg-current/10 ' + item.color}>
-          <item.icon size={17} />
-        </span>
-        {!rail && item.label}
-        {!rail && item.id === page && <span className="ml-auto mr-1 size-1.5 rounded-full bg-accent" />}
-      </a>);
     return <nav aria-label="Vajrapix" className="flex h-dvh flex-col gap-3 bg-surface-1 px-2 pb-3 text-[13px]">
       <header className={'flex items-center justify-between px-1 ' + (rail ? 'flex-col pt-3' : 'min-h-15')}>
         <button aria-label="Vajrapix home" onClick={() => go('home')} className="flex items-center gap-2 text-xl font-bold tracking-tight">
@@ -72,20 +58,14 @@ export function Navbar({ children }: { children: ReactNode }) {
         className="flex min-h-10 items-center justify-center gap-2 rounded-table border border-border-subtle px-3 text-ink-secondary hover:bg-surface-0">
         <Search size={16} />{!rail && <>Search tools <kbd className="ml-auto rounded bg-surface-2 px-1 text-xs">Ctrl K</kbd></>}
       </button>
-      <div className="editorial-scroll flex-1 space-y-1 overflow-y-auto p-1">
-        {link(tool('home'))}
-        <h2 className={rail ? 'sr-only' : 'px-2 pt-4 pb-1 text-[10px] font-bold uppercase tracking-widest text-ink-muted'}>Tools</h2>
-        {tools.filter(item => item.category === 'Tools').map(link)}
-      </div>
-      <footer className="border-t border-border-subtle px-1 pt-2">
-        {tools.filter(item => item.category === 'Pages' && item.id !== 'home').map(link)}
-      </footer>
+      <ToolLinks page={page} rail={rail} go={go} />
+      <UtilityFooter page={page} rail={rail} go={go} />
     </nav>;
   }
 
   return <>
     <div className={'sticky top-0 hidden h-dvh shrink-0 border-r border-border-subtle lg:block ' + (collapsed ? 'w-16' : 'w-[232px]')}>
-      {sidebar(false)}
+      {modal !== 'menu' && sidebar(false)}
     </div>
     <div className="flex min-w-0 flex-1 flex-col">
       <header className="xl:sticky xl:top-0 z-30 flex min-h-15 flex-wrap items-center gap-2 border-b border-border-subtle bg-surface-0 px-5 py-2 lg:px-8">
@@ -94,8 +74,19 @@ export function Navbar({ children }: { children: ReactNode }) {
           {(page === 'ai' || page === 'graph') && <span className="hidden font-medium text-ink-muted xl:inline">Inspector / </span>}
           {tool(page).label}
         </h1>
-        {preview && <div className="order-last flex flex-wrap items-center gap-1 sm:order-none">
-          <Dropzone className="inline-flex bg-surface-1">Open image</Dropzone>
+        {preview && <div className="order-last flex w-full flex-wrap items-center gap-1 sm:order-none sm:w-auto">
+          <details className="relative" onKeyDown={e => {
+            if (e.key === 'Escape') e.currentTarget.open = false;
+          }} onBlur={e => {
+            if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false;
+          }}>
+            <summary className="cursor-pointer rounded-control border border-border-subtle bg-surface-1 px-3 py-2 text-sm font-semibold">Open image</summary>
+            <div className="absolute left-0 top-full z-40 mt-1 grid w-60 gap-2 rounded-panel border border-border-subtle bg-surface-1 p-3 shadow-lg"
+              onClick={e => { if ((e.target as Element).closest('button')) e.currentTarget.closest('details')!.open = false; }}>
+              <Dropzone className="inline-flex bg-surface-1">Choose image</Dropzone>
+              <SampleButton />
+            </div>
+          </details>
           <button title="Clear images" aria-label="Clear images" className={utility} onClick={clear}><X size={16} /></button>
         </div>}
         <ModelTrigger />
@@ -104,8 +95,8 @@ export function Navbar({ children }: { children: ReactNode }) {
           <span className="size-2 rounded-full bg-accent" />
           <span className="hidden xl:inline">0 B Photo Uploaded · Local</span><span className="xl:hidden">Local</span>
         </button>
-        <button className={utility} aria-label="Toggle theme" onClick={toggle}>
-          {theme === 'light' ? <Moon size={17} /> : <Sun size={17} />}
+        <button className="grid h-11 place-items-center" role="switch" aria-checked={theme === 'dark'} aria-label="Dark theme" onClick={toggle}>
+          <span className="rocker"><span>{theme === 'light' ? <Sun size={14} /> : <Moon size={14} />}</span></span>
         </button>
       </header>
       {children}

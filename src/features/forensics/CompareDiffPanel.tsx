@@ -37,7 +37,7 @@ export function CompareDiffPanel(){
     async function run(b:File|SessionImage,a:ArrayBuffer,first:InspectResult){
       const buffer=b instanceof File?await b.arrayBuffer():b.originalBuffer;
       if(!live) return;
-      const report=await imageEngine.inspectImage(buffer,b.name);
+      const report=await imageEngine.inspectImage(buffer,b.name,false);
       if(!live) return;
       worker=new Worker(new URL('../../core/forensics/diff.worker.ts',import.meta.url),{type:'module'});
       worker.onerror=()=>reject('Comparison failed. Try a smaller image.');

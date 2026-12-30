@@ -1,12 +1,14 @@
 import { useCompareRequest, ViewerHost } from './caseState';
 import { StageOverlay } from '../common/stageOverlay';
-import { useState, type ReactNode } from 'react';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { tool } from '../../config/tools';
-import { CanvasViewport } from '../common/CanvasViewport';
+import { SampleButton } from '../common/SampleButton';
 import { Dropzone } from '../common/Dropzone';
 import { EmptyState } from '../common/EmptyState';
 import { InlineErrorBanner } from '../common/ToastBanner';
+
+const CanvasViewport = lazy(() => import('../common/CanvasViewport').then(m => ({ default: m.CanvasViewport })));
 
 export function WorkspaceShell({ children }: { children: ReactNode }) {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
@@ -34,6 +36,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
       <h2 className="text-2xl font-bold">{entry.label}</h2>
       <p className="text-sm text-ink-secondary">{entry.shortDescription}. Drop an image here or paste from your clipboard.</p>
       <Dropzone className="inline-flex bg-surface-1">Choose image</Dropzone>
+      <SampleButton />
     </section> : <div className="flex min-w-0 flex-col items-start gap-4 lg:flex-row">
       <div data-layers={layers} className="w-full min-w-0 lg:sticky lg:top-4 xl:top-20 lg:flex-1">
         {canCompare && page!=='forensics' && <button type="button"
@@ -43,7 +46,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         <div className="peer-[:not(:empty)]:hidden"><CanvasViewport overlayRef={setOverlay} /></div>
       </div>
       <aside className="flex w-full flex-col gap-4 lg:w-[clamp(460px,36vw,560px)] lg:shrink-0">
-        <ViewerHost.Provider value={host}><StageOverlay.Provider value={overlay}>{children}</StageOverlay.Provider></ViewerHost.Provider>
+        <ViewerHost.Provider value={host}><StageOverlay.Provider value={overlay}><Suspense fallback={<p role="status">Loading tool…</p>}>{children}</Suspense></StageOverlay.Provider></ViewerHost.Provider>
       </aside>
     </div>}
   </main>;

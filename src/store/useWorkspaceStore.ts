@@ -319,7 +319,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     const dimsPromise = restore?.dimensions ?? readImageDimensionsFromUrl(previewUrl);
 
     try {
-      const [dimensions, inspectResult] = await Promise.all([dimsPromise, imageEngine.inspectImage(buffer, name)]);
+      const [dimensions, inspectResult] = await Promise.all([dimsPromise, imageEngine.inspectImage(buffer, name, false)]);
       if (myGen !== loadGeneration) return;
 
       if (!dimensions) {
@@ -328,7 +328,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
       set({
         dimensions,
-        inspectResult,
+        inspectResult: { ...inspectResult, dimensions },
         isLoading: false,
         loadingLabel: '',
       });

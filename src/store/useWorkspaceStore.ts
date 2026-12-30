@@ -93,6 +93,9 @@ interface WorkspaceState {
   activeTab: WorkspaceTab;
   theme: ThemeMode;
   history: SessionImage[];
+  layerIndex: number;
+  cycleLayer: (step: 1 | -1) => Promise<void>;
+  removeCurrentLayer: () => Promise<void>;
 
   // Cached worker outputs
   inspectResult: InspectResponse | null;
@@ -145,7 +148,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   activeTab: readInitialTab(),
   theme: initialTheme,
-  history: [],
+  history: [], layerIndex: 0,
 
   inspectResult: null,
   rawPixels: null,
@@ -194,6 +197,20 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     }
   },
 
+  async cycleLayer(step) {
+    const { history, layerIndex } = get();
+    if (!history.length) return;
+    const target = history[step === 1 ? layerIndex % history.length : (layerIndex || history.length) - 1];
+    if (target) await get().selectImage(target.previewUrl);
+  },
+
+  async removeCurrentLayer() {
+    if (!get().history.length) return;
+    // Skip re-inserting the outgoing image. The normal load path revokes its URL.
+    set({ dimensions: null });
+    await get().cycleLayer(1);
+  },
+
   async selectImage(url) {
     const item = get().history.find(image => image.previewUrl === url);
     if (!item) return;
@@ -201,10 +218,12 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
 
   removeImage(url) {
-    const { history } = get();
-    if (!history.some(item => item.previewUrl === url)) return;
+    const { history, layerIndex } = get();
+    const removed = history.findIndex(item => item.previewUrl === url);
+    if (removed < 0) return;
     revokeUrl(url);
-    set({ history: history.filter(item => item.previewUrl !== url) });
+    set({ history: history.filter(item => item.previewUrl !== url),
+      layerIndex: removed < layerIndex ? layerIndex - 1 : layerIndex });
   },
 
   async recoverImage(error) {
@@ -229,22 +248,25 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     const prev = get();
     if (prev.originalBuffer) terminateImageWorker();
     const myGen = ++loadGeneration;
-    const history = prev.history.filter(item => item !== restore);
+    // The active layer occupies a gap in the ordered list of other images.
+    const history = [...prev.history];
     // Move ownership of the URL, never decoded buffers or processed exports.
     // Applying irreversible redaction must not leave the original in the tray.
     if (prev.previewUrl && prev.originalBuffer && prev.dimensions && !prev.decrypted && (restore || !redaction)) {
-      history.unshift({
+      history.splice(prev.layerIndex, 0, {
         previewUrl: prev.previewUrl, originalBuffer: prev.originalBuffer, dimensions: prev.dimensions,
         file: prev.file, name: prev.name, mimeType: prev.mimeType, sizeBytes: prev.sizeBytes, redaction: prev.redaction,
       });
     } else revokeUrl(prev.previewUrl);
+    const layerIndex = restore ? history.indexOf(restore) : 0;
+    if (restore) history.splice(layerIndex, 1);
     if (history.length >= SESSION_LIMIT) revokeUrl(history.pop()!.previewUrl);
     revokeUrl(prev.processedUrl);
 
     const previewUrl = restore?.previewUrl ?? URL.createObjectURL(new Blob([buffer], { type: mimeType || 'image/png' }));
 
     set({
-      history, batch: [], redaction: redaction ?? null, toast: null, vault: null, decrypted,
+      history, layerIndex, batch: [], redaction: redaction ?? null, toast: null, vault: null, decrypted,
       file: restore?.file ?? null,
       name,
       mimeType: mimeType || 'image/png',
@@ -296,7 +318,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     revokeUrl(prev.processedUrl);
     for (const item of prev.history) revokeUrl(item.previewUrl);
     set({
-      history: [],
+      history: [], layerIndex: 0,
       file: null,
       batch: [], redaction: null, toast: null, vault: null, decrypted: false,
       name: '',

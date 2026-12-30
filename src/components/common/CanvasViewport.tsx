@@ -1,25 +1,22 @@
-import { Loader2, ChevronsLeftRight } from 'lucide-react';
+import { ChevronsLeftRight } from 'lucide-react';
 import { createPeekControl } from './peek';
+import { ImageTray } from './ImageTray';
 import { ViewportToolbar } from './ViewportToolbar';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
-import { formatBytes, formatMimeShort } from '../../utils/format';
+import { ViewportFooter } from './ViewportFooter';
 
 export function CanvasViewport({ overlayRef }: { overlayRef: React.Ref<HTMLDivElement> }) {
   const previewUrl = useWorkspaceStore((s) => s.previewUrl);
   const processedUrl = useWorkspaceStore((s) => s.processedUrl);
   const processedMeta = useWorkspaceStore((s) => s.processedMeta);
   const name = useWorkspaceStore((s) => s.name);
-  const mimeType = useWorkspaceStore((s) => s.mimeType);
-  const sizeBytes = useWorkspaceStore((s) => s.sizeBytes);
   const dimensions = useWorkspaceStore((s) => s.dimensions);
-  const isLoading = useWorkspaceStore((s) => s.isLoading);
-  const loadingLabel = useWorkspaceStore((s) => s.loadingLabel);
-  const cancel = useWorkspaceStore((s) => s.resetWorker);
 
   const picker = useRef<HTMLButtonElement>(null);
   const moved = useRef(false);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const [fitZoom, setFitZoom] = useState(1);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [compareSplit, setCompareSplit] = useState(100);
@@ -45,12 +42,16 @@ export function CanvasViewport({ overlayRef }: { overlayRef: React.Ref<HTMLDivEl
       setPan({ x: 0, y: 0 });
       return;
     }
-    setZoom(Math.min(el.getBoundingClientRect().width / width, 8));
+    const fit = Math.min(el.getBoundingClientRect().width / width, 8);
+    setFitZoom(fit);
+    setZoom(fit);
     setPan({ x: 0, y: 0 });
   }, [width, height]);
 
   // Auto-fit when a new image finishes decoding
-  useEffect(() => {
+  useLayoutEffect(() => {
+    moved.current = false;
+    dragRef.current.active = false;
     fitToStage();
     const observer = new ResizeObserver(fitToStage);
     if (stageRef.current) observer.observe(stageRef.current);
@@ -119,7 +120,8 @@ export function CanvasViewport({ overlayRef }: { overlayRef: React.Ref<HTMLDivEl
   const activeUrl = displayProcessed ? processedUrl : previewUrl;
 
   return (
-    <div className="flex min-w-0 flex-col gap-2">
+    <div className="preview-column flex min-w-0 flex-col gap-2"
+      style={{ '--ratio': (width || 1) / (height || 1), '--native': (width || 1) * zoom + 'px' } as React.CSSProperties}>
       <ViewportToolbar picker={picker}
         peek={hasOutput ? peek.handlers : undefined} peeking={peekOriginal}
         canCompare={canCompare}
@@ -131,106 +133,63 @@ export function CanvasViewport({ overlayRef }: { overlayRef: React.Ref<HTMLDivEl
       {/* Measure available space independently of the zoomed frame. */}
       <div ref={stageRef} aria-hidden="true" className="stage-limit"
         style={{ '--ratio': (width || 1) / (height || 1), '--native': (width || 1) * 8 + 'px' } as React.CSSProperties} />
-      <div
-        style={{ '--ratio': (width || 1) / (height || 1), '--native': (width || 1) * zoom + 'px' } as React.CSSProperties}
-        onClick={e => {
-          if (!moved.current && !e.currentTarget.querySelector('svg[aria-label]') && !(e.target as Element).closest('button')) picker.current?.click();
-        }}
-        onKeyDown={e => {
-          if (e.target === e.currentTarget && e.key === 'Enter') picker.current?.click();
-        }}
-        tabIndex={0}
-        aria-label="Image preview. Click to change image, drag to pan, press 0 to fit, or hold Space to see the original."
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
-        className="photo-stage relative flex items-center justify-center overflow-hidden select-none rounded-table ring-1 ring-border-ink cursor-pointer active:cursor-grabbing bg-surface-canvas"
-      >
-        {activeUrl && (
-          <div
-            style={{
-              width: width && width * zoom, height: height && height * zoom,
-              transform: `translate(${pan.x}px, ${pan.y}px)`,
-            }}
-            className="relative shrink-0"
-          >
-            <img src={activeUrl} alt={displayProcessed ? processedMeta?.label || 'Processed output' : name || 'Loaded image preview'} draggable={false}
-              className="block size-full max-w-none pointer-events-none object-contain"
-              style={{ clipPath: showSplit && displayProcessed ? `inset(0 ${100 - compareSplit}% 0 0)` : undefined }} />
-            <div ref={overlayRef} className="absolute inset-0" />
-            {canCompare && displayProcessed && previewUrl && <>
-              {showSplit && <img src={previewUrl} alt="Original" draggable={false}
-                style={{ clipPath: `inset(0 0 0 ${compareSplit}%)` }}
-                className="absolute inset-0 size-full max-w-none pointer-events-none" />}
-              <button type="button" aria-label="Drag to compare output with original"
-                className="split-handle absolute inset-y-0 flex w-11 touch-none items-center justify-center"
-                style={{ left: `clamp(0px, calc(${compareSplit}% - 22px), max(0px, 100% - 44px))` }}
-                onClick={e => { if (!e.detail) setCompareSplit(showSplit ? 100 : 50); }}
-                onPointerDown={e => {
-                  if (e.button === 0 && e.isPrimary) e.currentTarget.setPointerCapture(e.pointerId);
-                }}
-                onPointerMove={e => {
-                  if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
-                  const box = e.currentTarget.parentElement!.getBoundingClientRect();
-                  setCompareSplit(Math.max(0, Math.min(100, Math.round(100 * (e.clientX - box.left) / box.width))));
-                }}>
-                <span className="relative z-10 grid size-9 place-items-center rounded-full border border-border-ink bg-surface-1 text-ink-primary shadow-tactile">
-                  <ChevronsLeftRight size={18} />
-                </span>
-              </button>
-              <span className="pointer-events-none absolute inset-y-0 w-0.5 bg-accent ring-1 ring-surface-1"
-                style={{ left: `calc(${compareSplit}% - 1px)` }} />
-            </>}
-          </div>
-        )}
-      </div>
-
-      {/* Bottom Telemetry Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-table border border-border-ink bg-surface-1 px-4 py-2 text-[11px] text-ink-secondary">
-        {/* Active View Label */}
-        {processedUrl && !isLoading && (
-          <div className="inline-flex items-center gap-1.5 rounded-control border border-border-ink bg-surface-1 pl-2.5 pr-1.5 py-0.5 text-[11px] font-semibold text-ink-primary">
-            <span className="pointer-events-none">
-              {peekOriginal
-                ? 'Original (Peek)'
-                : showSplit
-                  ? `${processedMeta?.label || 'Processed'} | Original`
-                  : processedMeta?.label || 'Processed'}
-            </span>
-
-          </div>
-        )}
-
-        {/* Loading Pill */}
-        {isLoading && (
-          <div className="inline-flex items-center gap-2 rounded-control text-xs font-semibold text-ink-primary">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-            <span>{loadingLabel || 'Processing…'}</span>
-            <button className="p-2 underline" onClick={cancel}>Cancel</button>
-          </div>
-        )}
-        <span className="min-w-0 flex-[1_1_7rem] truncate font-medium text-ink-primary" title={name}>
-          {name}
-        </span>
-        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1 whitespace-nowrap tabular-mono">
-          {dimensions && (
-            <span>
-              {peekOriginal ? dimensions.width : processedMeta?.width ?? dimensions.width} × {peekOriginal ? dimensions.height : processedMeta?.height ?? dimensions.height} px
-            </span>
-          )}
-          <span>{formatBytes(sizeBytes)}</span>
-          {processedMeta?.sizeBytes && <span>→ {formatBytes(processedMeta.sizeBytes)}</span>}
-          <span className="rounded-control border border-border-subtle bg-surface-2 px-2 py-0.5 font-semibold text-ink-primary">
-            {formatMimeShort(peekOriginal ? mimeType : processedMeta?.mimeType ?? mimeType)}
-          </span>
-          {processedMeta?.durationMs !== undefined && (
-            <span className="text-accent font-semibold">
-              {processedMeta.durationMs} ms
-            </span>
+      <ImageTray zoomed={zoom > fitZoom + 0.0001}>
+        <div key={previewUrl}
+          onClick={e => {
+            if (!moved.current && !e.currentTarget.querySelector('svg[aria-label]') && !(e.target as Element).closest('button')) picker.current?.click();
+          }}
+          onKeyDown={e => {
+            if (e.target === e.currentTarget && e.key === 'Enter') picker.current?.click();
+          }}
+          tabIndex={0}
+          aria-label="Image preview. Click to change image, drag to pan, press 0 to fit, or hold Space to see the original."
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          className="photo-stage absolute inset-0 flex items-center justify-center overflow-hidden select-none rounded-table ring-1 ring-border-ink cursor-pointer active:cursor-grabbing bg-surface-canvas"
+        >
+          {activeUrl && (
+            <div
+              style={{
+                width: width && width * zoom, height: height && height * zoom,
+                transform: `translate(${pan.x}px, ${pan.y}px)`,
+              }}
+              className="relative shrink-0"
+            >
+              <img src={activeUrl} alt={displayProcessed ? processedMeta?.label || 'Processed output' : name || 'Loaded image preview'} draggable={false}
+                className="block size-full max-w-none pointer-events-none object-contain"
+                style={{ clipPath: showSplit && displayProcessed ? `inset(0 ${100 - compareSplit}% 0 0)` : undefined }} />
+              <div ref={overlayRef} className="absolute inset-0" />
+              {canCompare && displayProcessed && previewUrl && <>
+                {showSplit && <img src={previewUrl} alt="Original" draggable={false}
+                  style={{ clipPath: `inset(0 0 0 ${compareSplit}%)` }}
+                  className="absolute inset-0 size-full max-w-none pointer-events-none" />}
+                <button type="button" aria-label="Drag to compare output with original"
+                  className="split-handle absolute inset-y-0 flex w-11 touch-none items-center justify-center"
+                  style={{ left: `clamp(0px, calc(${compareSplit}% - 22px), max(0px, 100% - 44px))` }}
+                  onClick={e => { if (!e.detail) setCompareSplit(showSplit ? 100 : 50); }}
+                  onPointerDown={e => {
+                    if (e.button === 0 && e.isPrimary) e.currentTarget.setPointerCapture(e.pointerId);
+                  }}
+                  onPointerMove={e => {
+                    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+                    const box = e.currentTarget.parentElement!.getBoundingClientRect();
+                    setCompareSplit(Math.max(0, Math.min(100, Math.round(100 * (e.clientX - box.left) / box.width))));
+                  }}>
+                  <span className="relative z-10 grid size-9 place-items-center rounded-full border border-border-ink bg-surface-1 text-ink-primary shadow-tactile">
+                    <ChevronsLeftRight size={18} />
+                  </span>
+                </button>
+                <span className="pointer-events-none absolute inset-y-0 w-0.5 bg-accent ring-1 ring-surface-1"
+                  style={{ left: `calc(${compareSplit}% - 1px)` }} />
+              </>}
+            </div>
           )}
         </div>
-      </div>
+      </ImageTray>
+
+      <ViewportFooter name={name} peekOriginal={peekOriginal} showSplit={showSplit} />
     </div>
   );
 }

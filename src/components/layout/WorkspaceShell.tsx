@@ -1,4 +1,3 @@
-import { ImageTray } from '../common/ImageTray';
 import { StageOverlay } from '../common/stageOverlay';
 import { useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
@@ -27,8 +26,7 @@ export function WorkspaceShell({ children }: WorkspaceShellProps) {
       ) : (
         <div className="grid items-start grid-cols-1 gap-2 lg:gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start">
           <div className="min-w-0 lg:sticky lg:top-4 xl:top-20">
-            <CanvasViewport overlayRef={setOverlay} key={previewUrl} />
-            <ImageTray />
+            <CanvasViewport overlayRef={setOverlay} />
           </div>
 
           <aside className="flex flex-col gap-4">

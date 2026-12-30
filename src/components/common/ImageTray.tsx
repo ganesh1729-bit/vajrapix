@@ -1,38 +1,56 @@
-import { useState } from 'react';
-import { ChevronDown, Layers, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
-import { formatBytes, formatMimeShort } from '../../utils/format';
+import { deckWheel, visibleLayers } from './imageDeck';
 
-export function ImageTray() {
-  const items = useWorkspaceStore(s => s.history);
+export function ImageTray({ children, zoomed }: { children: ReactNode; zoomed: boolean }) {
+  const history = useWorkspaceStore(s => s.history);
+  const index = useWorkspaceStore(s => s.layerIndex);
   const select = useWorkspaceStore(s => s.selectImage);
-  const remove = useWorkspaceStore(s => s.removeImage);
+  const cycle = useWorkspaceStore(s => s.cycleLayer);
+  const remove = useWorkspaceStore(s => s.removeCurrentLayer);
   const [expanded, toggle] = useState(true);
-  if (!items.length) return null;
+  const deck = useRef<HTMLDivElement>(null);
+  const count = history.length + 1;
+  const layers = visibleLayers(history, index, expanded);
+  const scrollable = count > 1 && !zoomed && expanded;
 
-  return <section aria-label="Previous images" className="mt-2 min-w-0">
-    <button className="flex min-h-11 w-full items-center gap-2 px-2 text-xs font-semibold"
-      aria-expanded={expanded} aria-controls="session-images" onClick={() => toggle(!expanded)}>
-      <Layers size={16} className="text-accent" />
-      {expanded ? 'Hide' : 'Show'} ({items.length} {items.length === 1 ? 'image' : 'images'})
-      <ChevronDown size={16} className={expanded ? 'rotate-180' : ''} />
-    </button>
-    <ul id="session-images" hidden={!expanded} className="max-h-56 overflow-y-auto px-1 pb-2 editorial-scroll">
-      {items.map(({ previewUrl, name, dimensions, sizeBytes, mimeType }) =>
-        <li key={previewUrl} className="relative flex items-center rounded-table border border-border-ink bg-surface-1 shadow-tactile -mt-1 first:mt-0 hover:bg-surface-2 focus-within:z-10">
-          <button className="flex min-w-0 flex-1 items-center gap-3 p-2.5 text-left" title={name}
-            onClick={() => void select(previewUrl)}>
-            <img src={previewUrl} alt="" loading="lazy" className="size-11 shrink-0 rounded-control bg-surface-canvas object-contain" />
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-semibold">{name}</span>
-              <span className="block font-mono text-[11px] text-ink-secondary">
-                {dimensions.width}×{dimensions.height} · {formatBytes(sizeBytes)} · {formatMimeShort(mimeType)}
-              </span>
-            </span>
-          </button>
-          <button aria-label={'Remove ' + name} className="grid size-11 shrink-0 place-items-center hover:text-danger"
-            onClick={() => remove(previewUrl)}><X size={16} /></button>
-        </li>)}
-    </ul>
-  </section>;
+  useEffect(() => {
+    const node = deck.current;
+    if (!node || !scrollable) return;
+    const wheel = deckWheel(cycle);
+    node.addEventListener('wheel', wheel, { passive: false });
+    return () => node.removeEventListener('wheel', wheel);
+  }, [cycle, scrollable]);
+
+  return <>
+    <div ref={deck} className="image-deck relative" style={{ marginBottom: layers.length * 10 }}>
+      {layers.map(({ previewUrl, name }, i) => {
+        const depth = i + 1;
+        return <button key={previewUrl} aria-label={'Select ' + name} title={name}
+          className="deck-layer absolute inset-0 overflow-hidden rounded-table border border-border-ink bg-surface-canvas"
+          style={{ transform: `translate3d(0,${depth * 10}px,${-depth * 2}px) scale(${1 - depth * 0.04}) rotateX(${depth * 1.5}deg)` }}
+          onClick={() => void select(previewUrl)}>
+          <img src={previewUrl} alt="" draggable={false} className="size-full object-cover object-bottom"
+            style={{ opacity: 1 - depth * 0.11 }} />
+        </button>;
+      })}
+      {children}
+    </div>
+    {count > 1 && <div role="group" aria-label="Image layers"
+      className="flex max-w-full flex-wrap items-center justify-center self-center rounded-full border border-border-ink bg-surface-1 px-1 text-xs font-semibold">
+      <button className="grid size-11 place-items-center hover:text-accent" aria-label="Previous image" onClick={() => void cycle(-1)}>
+        <ChevronUp size={17} />
+      </button>
+      <span className="font-mono" aria-live="polite">{index + 1} / {count}</span>
+      <button className="grid size-11 place-items-center hover:text-accent" aria-label="Next image" onClick={() => void cycle(1)}>
+        <ChevronDown size={17} />
+      </button>
+      <button className="min-h-11 px-2 hover:text-accent" aria-expanded={expanded} onClick={() => toggle(!expanded)}>
+        {expanded ? 'Hide layers' : 'Show layers (' + count + ')'}
+      </button>
+      <button className="grid size-11 place-items-center hover:text-danger" aria-label="Remove current image"
+        onClick={() => void remove()}><X size={15} /></button>
+    </div>}
+  </>;
 }

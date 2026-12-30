@@ -109,7 +109,7 @@ it('limits recent images to ten and rejects stale selection results', async () =
   await Promise.all([state().selectImage(a!.previewUrl), state().selectImage(b!.previewUrl)]);
   expect(state().inspectResult?.filename).toBe(b!.name);
   expect(state().history).toHaveLength(9);
-  expect(state().history[0]?.previewUrl).toBe(a!.previewUrl);
+  expect(state().history.some(item => item.previewUrl === a!.previewUrl)).toBe(true);
 });
 
 it('recovers the last working image on inspection failure and excludes decrypted originals', async () => {
@@ -123,4 +123,22 @@ it('recovers the last working image on inspection failure and excludes decrypted
   await load('broken');
   expect(state().name).toBe('valid');
   expect(state().error).toContain('corrupt');
+});
+
+it('cycles in both directions, wraps and removes the current layer exactly once', async () => {
+  const { load, revoke } = session();
+  for (const name of ['a', 'b', 'c']) await load(name);
+  for (const [step, name, index] of [[1,'b',1], [1,'a',2], [1,'c',0], [-1,'a',2]] as const) {
+    await state().cycleLayer(step);
+    expect(state().name).toBe(name);
+    expect(state().layerIndex).toBe(index);
+  }
+  const removed = state().previewUrl;
+  await state().removeCurrentLayer();
+  expect(state().name).toBe('c');
+  expect(state().history.map(item => item.name)).toEqual(['b']);
+  expect(revoke.mock.calls).toEqual([[removed]]);
+  await state().removeCurrentLayer();
+  expect(state().history).toHaveLength(0);
+  expect(state().name).toBe('b');
 });

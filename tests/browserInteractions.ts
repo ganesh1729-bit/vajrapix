@@ -57,6 +57,9 @@ export async function checkInteractions(page: Page): Promise<void> {
     const size = await stage.boundingBox();
     assert(size && Math.abs(size.width / size.height - 0.3) < 0.01);
     assert(size.width < width / 2);
+    const footer = await page.locator('.image-footer').boundingBox();
+    assert(footer && Math.abs(footer.width - Math.max(260, size.width)) < 1);
+    assert(Math.abs(footer.x + footer.width / 2 - size.x - size.width / 2) < 1);
     assert(await page.locator('span[title^="IMG_"]').first().evaluate(el =>
       el.clientWidth < el.scrollWidth && getComputedStyle(el).textOverflow === 'ellipsis' &&
       el.getBoundingClientRect().right <= window.innerWidth));
@@ -181,14 +184,24 @@ export async function checkInteractions(page: Page): Promise<void> {
   await overlay.waitFor({ state: 'detached' });
   await sendPng(page, 'paste');
   assert.equal(await page.getByAltText('dropped.png', { exact: true }).count(), 0);
-  const tray = page.getByRole('region', { name: 'Previous images' });
-  await tray.getByRole('button', { name: 'Hide (1 image)' }).click();
-  assert(await tray.getByText('dropped.png').isHidden());
-  await tray.getByRole('button', { name: 'Show (1 image)' }).click();
-  await tray.getByText('dropped.png').click();
+  const tray = page.getByRole('group', { name: 'Image layers' });
+  await tray.getByText('1 / 2').waitFor();
+  await tray.getByText('Hide layers').click();
+  assert.equal(await page.locator('.deck-layer').count(), 0);
+  await tray.getByText('Show layers (2)').click();
+  await stage.hover();
+  await page.mouse.wheel(0, 100);
+  await tray.getByText('2 / 2').waitFor();
   await page.getByAltText('dropped.png', { exact: true }).waitFor();
-  await tray.getByLabel('Remove pasted_screenshot.png').click();
+  await tray.getByLabel('Previous image').click();
+  await tray.getByText('1 / 2').waitFor();
+  const edge = await page.locator('.image-deck').boundingBox();
+  assert(edge);
+  await page.mouse.click(edge.x + edge.width / 2, edge.y + edge.height + 5);
+  await tray.getByText('2 / 2').waitFor();
+  await tray.getByLabel('Remove current image').click();
   assert.equal(await tray.count(), 0);
+  await page.getByAltText('pasted_screenshot.png', { exact: true }).waitFor();
   await page.getByRole('button', { name: /^Clear( active image)?$/i }).click();
   await page.getByRole('button', { name: /choose image/i }).waitFor();
   assert.equal(await page.getByAltText('pasted_screenshot.png', { exact: true }).count(), 0);

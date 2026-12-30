@@ -21,22 +21,43 @@ describe('Inspector evidence', () => {
     const meta = { ...await parseImageMetadata(bytes), software: 'Google', dateTaken: '2026-07-24 10:33:20' };
     const evidence = buildEvidence(bytes.buffer, 'IMG_20260724_103320_HDR.jpg', meta);
     const summary = plainEnglishSummary(meta, evidence, scorePrivacyRisk(meta));
-    expect(summary.verdict).toMatch(/Google.*custom JPEG.*prior re-encode.*partial metadata stripping/);
+    expect(summary.verdict).toMatch(/Google.*re-encoding.*partial metadata removal/);
     const text = summary.paragraphs.join(' ');
-    expect(text).toContain('2026-07-24 10:33:20');
+    expect(text).toContain('24 July 2026 at 10:33:20');
     expect(text).toContain('HDR');
-    expect(text).toMatch(/Baseline DCT .*SOF0.*8-bit.*4:2:0.*bits\/pixel.*compression.*1 DQT table.*% IJG equivalent/);
-    expect(text).toMatch(/DQT\/SOF0/);
-    expect(text).not.toMatch(/No camera|were found|faces|documents|unknown quality/i);
-    expect(summary.paragraphs.at(-1)).toMatch(/timestamp.*Google software tag.*filename/i);
-    expect(text).toContain('0 trailing bytes');
+    expect(text).toMatch(/baseline JPEG.*custom compression tables.*% standard quality.*4:2:0/i);
+    expect(text).not.toMatch(/DQT|SOF0|RMSE|SHA-256|·/);
+    expect(summary.paragraphs.at(-1)).toMatch(/timestamp.*software tag.*filename/i);
+    expect(text).toContain('no data appended');
+  });
+
+  it('only includes readable fields, even with raw binary previews and GPS arrays', () => {
+    const garbage = 'Exif MM*\uFFFD';
+    const meta = createMockMetadata({
+      device: 'Motorola Edge', software: 'junk\u0007data', dateTaken: '2026:07:24 10:33:20',
+      gps: { latitude: 19.1234, longitude: 72.4567, googleMapsUrl: '' },
+      rawTags: { GPSTimeStamp: [5, 35, 46], FocalLength: 5.56, FocalLengthIn35mmFormat: 24 },
+      entries: [['Binary:APP1 (EXIF/XMP)@2', garbage], ['GPSTimeStamp', '[5, 35, 46]'],
+        ['LensModel', garbage], ['FocalLengthIn35mmFormat', '24']].map(([key, value]) => ({
+          key: key!, label: key!, value: value!, category: 'camera', isSensitive: false,
+        })),
+    });
+    const evidence = buildEvidence(new ArrayBuffer(0), '', meta);
+    evidence.jpeg = { tables: [], frame: 'SOF0', standard: true, quality: 95, rmse: 0 };
+    evidence.timezone = 'Estimated UTC+05:30';
+    const summary = plainEnglishSummary(meta, evidence, scorePrivacyRisk(meta));
+    const prose = summary.paragraphs.join(' ');
+    expect(summary.paragraphs).toHaveLength(3);
+    expect(prose).toMatch(/Motorola Edge.*UTC\+05:30.*GPS.*19.1234.*5.56 mm.*24 mm full-frame equivalent.*95%/);
+    expect(prose).not.toMatch(/Binary:|Exif MM|\uFFFD|\p{Cc}|junk|\[5, 35, 46\]|GPSTimeStamp|FocalLength|·|SOF0|RMSE/u);
+    expect(summary.paragraphs[2]).toMatch(/Sanitizer will strip.*GPS.*lens tags/);
   });
 
   it('reports concrete location and device traces without inventing sanitization', () => {
     const meta = createMockMetadata({ device: 'Example Camera', totalTagCount: 2,
       gps: { latitude: 10, longitude: 20, googleMapsUrl: '' } });
     const result = plainEnglishSummary(meta, buildEvidence(new ArrayBuffer(0), '', meta), scorePrivacyRisk(meta));
-    expect(result.paragraphs[0]).toMatch(/Example Camera.*GPS 10, 20/);
+    expect(result.paragraphs[0]).toMatch(/Example Camera.*GPS coordinates are 10, 20/);
     expect(result.verdict).not.toContain('stripping');
     expect(result.paragraphs[2]).toContain('Sanitizer');
   });

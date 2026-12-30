@@ -38,35 +38,59 @@
   --checker-b: #f7f5ef;
 }
 
-/* ── Optional Obsidian Ink Dark Theme (ideal for bit-plane & FFT forensics) ── */
-[data-theme="dark"] {
-  --surface-0: #0f0f12;
-  --surface-1: #151519;
-  --surface-2: #1f1f26;
-  --surface-canvas: #09090b;
-  --surface-paper-stage: #f3f1ea;
-
-  --ink-primary: #f4f4f5;
-  --ink-secondary: #a1a1aa;
-  --ink-muted: #aaaab2;
-
-  --border-ink: #3f3f46;
-  --border-subtle: #27272a;
-  --shadow-offset: #050507;
-
+/* Matrix developer terminal */
+:is([data-theme="dark"], .dark) {
+  color-scheme: dark;
+  --surface-0: #060908;
+  --surface-1: #0b110f;
+  --surface-2: #101916;
+  --surface-canvas: #0c0d0e;
+  --surface-paper-stage: #0c0d0e;
+  --ink-primary: #edf9f4;
+  --ink-secondary: #bbd2c9;
+  --ink-muted: #9fb9ae;
+  --border-ink: #507e70;
+  --border-subtle: rgba(52, 211, 153, 0.16);
+  --shadow-offset: #030605;
   --accent: #10b981;
-  --accent-hover: #14c98d;
-  --accent-ink: #09090b;
-  --accent-soft: #064e3b;
-
-  --warning: #f59e0b;
+  --accent-hover: #34d399;
+  --accent-ink: #030907;
+  --accent-soft: #083b2d;
+  --warning: #ffc260;
   --warning-soft: #451a03;
-
-  --danger: #f87171;
+  --danger: #ff9292;
   --danger-soft: #450a0a;
+  --checker-a: #202020;
+  --checker-b: #303030;
+  --glow: 0 0 12px rgb(16 185 129 / 14%);
+}
 
-  --checker-a: #1e1e24;
-  --checker-b: #2b2b34;
+:is([data-theme="dark"], .dark) {
+  & :is(h2, h3, time, output, kbd, [role="status"], span.rounded-full, .status-line) {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  & :is(input, textarea)::placeholder { color: var(--ink-muted); opacity: 1; }
+  & :is(select option, dialog) { background-color: var(--surface-1); color: var(--ink-primary); }
+  & :is(input, textarea, select):focus-visible { outline-color: var(--accent-hover); box-shadow: var(--glow); }
+  & :is(button, a):is(:focus-visible, [aria-current]:not([aria-current="false"]), [aria-selected="true"],
+      [aria-pressed="true"], .bg-accent, .bg-accent-soft), & .terminal {
+    box-shadow: inset 0 0 0 1px var(--border-subtle), var(--glow);
+  }
+  & .terminal { background-image: none; }
+  & .photo-stage { background-color: var(--surface-canvas); }
+  & svg textPath { fill: var(--ink-primary); }
+}
+
+.evidence-sky {
+  --sky: #111315;
+  background: radial-gradient(#b4dccc18 .8px, transparent 1px) center / 16px 16px,
+    radial-gradient(ellipse, #50eab309, transparent 68%), var(--sky);
+}
+:is([data-theme="dark"], .dark) .evidence-sky { --sky: #080f0d; }
+@media (prefers-reduced-motion: no-preference) {
+  .evidence-sky :is([data-node], path) { transition: opacity 130ms ease; }
+  .evidence-sky:active > g { transition: none; }
 }
 
 /* ── Semantic Tailwind v4 Tokens (inline so CSS vars switch live) ── */
@@ -132,7 +156,7 @@
 .tactile-press, .tactile-press-sm { transition: background 100ms, transform 100ms; }
 .tactile-press:active, .tactile-press-sm:active { transform: translateY(1px); }
 :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
-:root:not([data-theme]) .text-accent { color: #056344; }
+:root:not([data-theme], .dark) .text-accent { color: #056344; }
 @theme {
   --color-blue-signal: #60a5fa;
   --color-matrix: #0A0F0D;

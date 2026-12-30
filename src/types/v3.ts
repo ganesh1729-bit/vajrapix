@@ -2,7 +2,7 @@ import type { ImageDimensions } from './image';
 
 export type GraphNodeKind =
   | 'image' | 'device' | 'optics' | 'location' | 'timeline'
-  | 'encoding' | 'platform' | 'leak' | 'ai';
+  | 'format' | 'dimensions' | 'metadata' | 'encoding' | 'platform' | 'leak' | 'ai';
 
 export interface ProvenanceGraphNode {
   id: string;

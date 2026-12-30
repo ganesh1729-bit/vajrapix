@@ -1,3 +1,6 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { EvidenceGraph } from '../src/features/inspector/EvidenceGraph';
 import { describe, expect, it } from 'vitest';
 import { buildFileJourney } from '../src/core/inspector/fileJourney';
 import { buildProvenanceGraph } from '../src/core/inspector/provenanceGraph';
@@ -64,6 +67,37 @@ describe('Inspector provenance', () => {
     const graph = buildProvenanceGraph(bytes, result);
     for (const id of ['image', 'encoding']) expect(graph.nodes.find(n => n.id === id)?.details).toContain(format);
     expect(graph.journey.at(-1)?.medium).toBe(format);
+  });
+
+  it('keeps stripped GIF evidence factual and renders accessible circular controls', async () => {
+    const bytes = Uint8Array.from(Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64'));
+    const result = await inspect(bytes, 'stripped.gif');
+    delete result.stats;
+    const report = buildProvenanceGraph(bytes, result);
+    expect(report.nodes.map(n => n.kind)).toEqual(['image', 'format', 'dimensions', 'encoding', 'metadata', 'leak']);
+    expect(report.nodes.every(n => n.confidence === 'verified')).toBe(true);
+    expect(report.nodes.map(n => n.sublabel)).toEqual([
+      'stripped.gif', 'GIF89a', `1×1 · ${bytes.length} B`, 'LZW compression', 'No metadata fields detected', 'Limited inspection',
+    ]);
+    expect(report.edges).toHaveLength(5);
+    expect(report.mapPin).toBeNull();
+    const html = renderToStaticMarkup(createElement(EvidenceGraph, { report }));
+    expect(html.match(/role="button"/g)).toHaveLength(6);
+    expect(html).toContain('aria-pressed="true" aria-label="Image Hub"');
+    expect(html.match(/<circle /g)?.length).toBeGreaterThanOrEqual(6);
+    expect(html).not.toContain('<rect');
+    expect(html).toMatch(/aria-live="polite"[^>]*><strong>Image Hub<\/strong>.*stripped\.gif/);
+    expect(html).toContain('Reset view');
+  });
+
+  it('shows measured size without guessing missing JPEG quality', async () => {
+    const bytes = jpeg();
+    const result = await inspect(bytes);
+    const report = buildProvenanceGraph(bytes, result);
+    expect(report.nodes.find(n => n.kind === 'dimensions')?.details).toContain('1600×1200 · 4 B');
+    expect(report.nodes.find(n => n.kind === 'leak')?.details).toContain('No privacy findings detected');
+    expect(report.nodes.find(n => n.kind === 'encoding')?.details.join(' ')).not.toContain('Estimated quality');
+    expect(report.edges.filter(e => e.target === 'encoding').map(e => e.style)).toEqual(['solid']);
   });
 
   it('rejects XMP lookalikes in GIF comments and unrelated JPEG APP1 segments', async () => {
@@ -141,7 +175,7 @@ describe('Inspector provenance', () => {
     expect(buildFileJourney(corrupt, await inspect(corrupt))).toHaveLength(1);
   });
 
-  it('keeps all nine slots distinct and inferred links separate', async () => {
+  it('keeps all twelve nodes spaced and inferred links separate', async () => {
     const bytes = camera();
     const result = await inspect(bytes);
     result.metadata.rawTags.LensModel = '50 mm';
@@ -151,9 +185,9 @@ describe('Inspector provenance', () => {
       verdict: 'inconclusive', aiProbability: 0.5, classifierScores: [], deterministicSignals: [],
       caveats: [], modelId: 'test', backend: 'wasm', durationMs: 2,
     });
-    expect(graph.nodes).toHaveLength(9);
+    expect(graph.nodes).toHaveLength(12);
     for (const a of graph.nodes) for (const b of graph.nodes) {
-      if (a !== b) expect(Math.abs(a.x - b.x) >= 240 || Math.abs(a.y - b.y) >= 120).toBe(true);
+      if (a !== b) expect(Math.abs(a.x - b.x) >= 150 || Math.abs(a.y - b.y) >= 90).toBe(true);
     }
     expect(graph.edges.filter(e => e.style === 'dashed').map(e => e.target)).toEqual(['timeline', 'platform', 'ai']);
   });

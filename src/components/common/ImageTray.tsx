@@ -18,7 +18,7 @@ export function ImageTray({ children, zoomed }: { children: ReactNode; zoomed: b
   useEffect(() => {
     const node = deck.current;
     if (!node || !scrollable) return;
-    const wheel = deckWheel(cycle);
+    const wheel = deckWheel(cycle, () => !!node.querySelector('[data-drawing-surface]'));
     node.addEventListener('wheel', wheel, { passive: false });
     return () => node.removeEventListener('wheel', wheel);
   }, [cycle, scrollable]);

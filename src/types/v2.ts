@@ -44,6 +44,13 @@ export interface BatchFileEntry {
   bytes: ArrayBuffer;
 }
 
+export type BatchInput = BatchFileEntry | {
+  id: string;
+  filename: string;
+  originalBytes: number;
+  readError: string;
+};
+
 interface BatchItemBase {
   id: string;
   inputName: string;
@@ -101,7 +108,8 @@ export interface RedactionReport {
   /** Count each affected pixel once even when strokes overlap. */
   redactedPixels: number;
   coveragePercent: number;
-  irreversible: true;
+  /** Only opaque blackout guarantees irreversible removal. */
+  irreversible: boolean;
 }
 
 /** Null denotes an unavailable reading or estimate. */

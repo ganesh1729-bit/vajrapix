@@ -1,5 +1,5 @@
 import { zipSync } from 'fflate';
-import type { BatchFileEntry, BatchItemResult, BatchProgress, BatchRunResult } from '../../types/v2';
+import type { BatchFileEntry, BatchInput, BatchItemResult, BatchProgress, BatchRunResult } from '../../types/v2';
 
 type Output = Pick<Extract<BatchItemResult, { ok: true }>, 'outputName' | 'bytes'>;
 export type BatchProcessor = (entry: BatchFileEntry) => Output | Promise<Output>;
@@ -11,21 +11,22 @@ function uniqueName(path: string, used: Set<string>): string {
   if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(name) || name === '__proto__') {
     name = '_' + name;
   }
-  // Keep arbitrarily long processor-generated names below ZIP's filename limit.
-  name = Array.from(name).slice(0, 200).join('');
   const dot = name.lastIndexOf('.');
-  const stem = dot > 0 ? name.slice(0, dot) : name;
-  const extension = name.slice(stem.length);
-  let candidate = name;
-  for (let i = 1; used.has(candidate.toLowerCase()); i++) {
-    candidate = stem + ' (' + i + ')' + extension;
+  const extension = dot > 0 && name.length - dot <= 16 ? name.slice(dot) : '';
+  const stem = Array.from(name.slice(0, name.length - extension.length));
+  // Reserve room for both the output extension and the collision suffix.
+  for (let i = 0; ; i++) {
+    const suffix = i ? ' (' + i + ')' : '';
+    const candidate = stem.slice(0, 200 - extension.length - suffix.length).join('') + suffix + extension;
+    const key = candidate.toLowerCase();
+    if (used.has(key)) continue;
+    used.add(key);
+    return candidate;
   }
-  used.add(candidate.toLowerCase());
-  return candidate;
 }
 
 export async function batchPipeline(
-  entries: readonly BatchFileEntry[],
+  entries: readonly BatchInput[],
   processor: BatchProcessor,
   onProgress?: (progress: BatchProgress) => void,
 ): Promise<BatchRunResult> {
@@ -37,9 +38,11 @@ export async function batchPipeline(
   let succeeded = 0;
 
   for (const entry of entries) {
-    const base = { id: entry.id, inputName: entry.filename, originalBytes: entry.bytes.byteLength };
+    const originalBytes = 'readError' in entry ? entry.originalBytes : entry.bytes.byteLength;
+    const base = { id: entry.id, inputName: entry.filename, originalBytes };
     totalInputBytes += base.originalBytes;
     try {
+      if ('readError' in entry) throw new Error(entry.readError);
       const output = await processor(entry);
       const bytes = output.bytes;
       const data = new Uint8Array(bytes);

@@ -1,4 +1,5 @@
 import { crc32, isPng } from '../binary/pngChunks';
+import { VJ_SIGNATURE } from '../../types/vault';
 
 // Walk length-prefixed chunks so IEND in compressed data cannot terminate the cover.
 function pngEnd(bytes: Uint8Array): number | null {
@@ -19,6 +20,15 @@ function pngEnd(bytes: Uint8Array): number | null {
     offset = end;
   }
   return null;
+}
+
+/** Detect native and renamed PNG vaults without copying their payloads. */
+export function hasVaultSignature(buffer: ArrayBuffer): boolean {
+  const view = new DataView(buffer);
+  if (buffer.byteLength < 4) return false;
+  if (view.getUint32(0) === VJ_SIGNATURE) return true;
+  const end = pngEnd(new Uint8Array(buffer));
+  return end !== null && end + 4 <= buffer.byteLength && view.getUint32(end) === VJ_SIGNATURE;
 }
 
 export function createPolyglotPng(coverPngBytes: Uint8Array, vjBytes: Uint8Array): Uint8Array {

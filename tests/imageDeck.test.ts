@@ -5,6 +5,20 @@ import { expect, it, vi } from 'vitest';
 import { deckWheel, visibleLayers } from '../src/components/common/imageDeck';
 import { ViewportFooter } from '../src/components/common/ViewportFooter';
 
+it('F3 leaves scrolling alone while a drawing surface is mounted', () => {
+  const cycle = vi.fn();
+  let drawing = true;
+  const handle = deckWheel(cycle, () => drawing);
+  const event = { deltaX: 0, deltaY: 1, ctrlKey: false, metaKey: false, timeStamp: 0, preventDefault: vi.fn() };
+  handle(event);
+  handle({ ...event, deltaY: 120 });
+  expect(cycle).not.toHaveBeenCalled();
+  expect(event.preventDefault).not.toHaveBeenCalled();
+  drawing = false;
+  handle(event);
+  expect(cycle).toHaveBeenCalledExactlyOnceWith(1);
+});
+
 it('advances once per wheel burst and leaves zoom and horizontal scrolling to the browser', () => {
   const cycle = vi.fn();
   const handle = deckWheel(cycle);

@@ -94,9 +94,10 @@ export function RedactPanel() {
     </div>
     <p className="text-xs text-ink-secondary">Applying replaces this working copy permanently. Your original file stays on disk.</p>
     <ActionButton variant="primary" disabled={isLoading || !strokes.length} onClick={() => apply(false)}>
-      Apply Irreversible Redaction</ActionButton>
+      {strokes.some(s => 'blockSize' in s) ? 'Apply Pixelation and Masks' : 'Apply Irreversible Redaction'}</ActionButton>
     {redaction && <div className="terminal" role="status">
       [BAKED] {redaction.appliedCount} strokes · {redaction.redactedPixels} pixels · {redaction.coveragePercent.toFixed(2)}%
+      {!redaction.irreversible && <p>Pixelation retains coarse details. Use blackout for sensitive information.</p>}
       {previewUrl && <a className="block text-signal underline" download="redacted.png" href={previewUrl}>Download redacted PNG</a>}
     </div>}
     <ActionButton disabled={isLoading || !!strokes.length} onClick={() => apply(true)}>Sanitize &amp; Send to Vault →</ActionButton>

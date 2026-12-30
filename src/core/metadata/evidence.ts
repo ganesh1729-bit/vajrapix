@@ -64,7 +64,10 @@ export function buildEvidence(buffer: ArrayBuffer, filename: string, metadata: P
         : colorProfile ?? (typeof description === 'string' ? description : 'Embedded ICC profile');
     }
     if (/^APP2\b/.test(type) && /^MPF\b/.test(text)) auxiliary.add('MPF auxiliary images (also used by Apple)');
-    if (/hdrgm:|hdr-gain-map|GainMap|Ultra HDR/i.test(text)) auxiliary.add('HDR gain map / Google Ultra HDR marker');
+    const xmp = /^APP1\b|^XMP /.test(type) || (type === 'iTXt' && text.startsWith('XML:com.adobe.xmp: '));
+    if (xmp && /hdrgm:|hdr-gain-map|:GainMap\b|Semantic=["']GainMap["']/i.test(text)) {
+      auxiliary.add('HDR gain map / Google Ultra HDR marker');
+    }
     if (/Adobe (Photoshop|Lightroom|Camera Raw)|xmpMM:History|crs:HasSettings/i.test(text))
       aiMarkers.add('Adobe / XMP editing trace');
     if (/^parameters:|stable diffusion|negative prompt:/i.test(text)) aiMarkers.add('Stable Diffusion parameters');

@@ -22,9 +22,12 @@ function rasterize({ width, height }: RawPixelBuffer, stroke: RedactionStroke, v
       points.some(p => !Number.isFinite(p.x) || !Number.isFinite(p.y))) {
     throw new RangeError('Use finite brush coordinates and a positive radius.');
   }
-  for (let i = 0; i < points.length; i++) {
-    const a = points[i - 1] ?? points[i]!;
-    const b = points[i]!;
+  // SVG coordinates start at the pixel edge. Shift the path so integer
+  // raster coordinates sample pixel centers, including in the row bounds.
+  const centered = points.map(({ x, y }) => ({ x: x - 0.5, y: y - 0.5 }));
+  for (let i = 0; i < centered.length; i++) {
+    const a = centered[i - 1] ?? centered[i]!;
+    const b = centered[i]!;
     const dx = b.x - a.x;
     const dy = b.y - a.y;
     const lengthSquared = dx * dx + dy * dy;
@@ -73,6 +76,7 @@ export function redactPixels(
   const covered = new Uint8Array(width * height);
   let redactedPixels = 0;
   let appliedCount = 0;
+  let pixelated = false;
   function paint(index: number, rgba: number[]) {
     if (!covered[index]) {
       covered[index] = 1;
@@ -98,20 +102,27 @@ export function redactPixels(
       const top = row * size;
       const right = Math.min(width, left + size);
       const bottom = Math.min(height, top + size);
-      const sum = [0, 0, 0, 0];
+      // Weight colors by opacity so hidden RGB never becomes visible.
+      const sum = [0, 0, 0];
+      let opacity = 0;
       for (let j = top; j < bottom; j++) {
         for (let i = left; i < right; i++) {
           const start = (j * width + i) * 4;
-          for (let c = 0; c < 4; c++) sum[c] = sum[c]! + data[start + c]!;
+          const alpha = data[start + 3]!;
+          opacity += alpha;
+          for (let c = 0; c < 3; c++) sum[c] = sum[c]! + data[start + c]! * alpha;
         }
       }
       const count = (right - left) * (bottom - top);
-      const avg = sum.map(value => Math.round(value / count));
+      const alpha = Math.round(opacity / count);
+      // A single edge pixel has no neighbours to average with.
+      const avg = count === 1 ? [0, 0, 0, 255] : alpha === 0 ? [0, 0, 0, 0]
+        : [...sum.map(value => Math.round(value / opacity)), alpha];
       for (let j = top; j < bottom; j++) {
         for (let i = left; i < right; i++) paint(j * width + i, avg);
       }
     });
-    if (applied) appliedCount++;
+    if (applied) { appliedCount++; pixelated = true; }
   }
   for (const stroke of strokes) {
     if (!('fillColor' in stroke)) continue;
@@ -127,7 +138,7 @@ export function redactPixels(
     pixels: { width, height, data },
     report: {
       appliedCount, redactedPixels, coveragePercent: 100 * redactedPixels / (width * height),
-      irreversible: true,
+      irreversible: !pixelated,
     },
   };
 }

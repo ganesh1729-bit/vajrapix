@@ -6,6 +6,7 @@ const sentences = (...parts: (string | false | undefined)[]) => parts.filter(Boo
 // Only human labels from known fields may enter prose. Never stringify raw tags.
 function clean(value: unknown): string {
   if (typeof value !== 'string' || value.length > 128 ||
+    /ÿØÿ|ÿÙ|‰PNG|\b(?:JFIF|JFXX|GIF8[79]a|ICC_PROFILE)\b|RIFF.{4}WEBP/iu.test(value) ||
     /[\p{C}\uFFFD[\]{}<>·]|binary\s*:|exif\s*(?:MM|II)|(?:MM|II)\*|GPS(?:TimeStamp|DateStamp|Latitude|Longitude)|FocalLength|DateTimeOriginal|LensModel|ExposureTime|ExifTool|SHA-?256|RMSE|\b(?:APP\d+|DQT|SOF\d+|DHT|SOS)\b/iu.test(value)) return '';
   return value.trim().replace(/\s+/g, ' ');
 }
@@ -67,7 +68,7 @@ function compression(m: ParsedMetadata, e: BinaryEvidence) {
   return sentences(
     'The ' + format + ' file is ' + size + (settings.length ? ' and uses ' + list.format(settings) : '') + '.',
     profile && 'It contains ' + (profile === 'Embedded ICC profile' ? 'an ICC color profile' : 'the ' + profile + ' color profile') + '.',
-    auxiliary.some(t => /gain map|ultra hdr/i.test(t)) && 'A gain map provides extra brightness information for HDR displays.',
+    auxiliary.some(t => /gain map|ultra hdr/i.test(t)) && 'The metadata contains an HDR gain map marker.',
     markers.some(t => /c2pa|jumbf/i.test(t)) && 'It includes an unverified content credential marker.',
     markers.some(t => /prompt|diffusion|comfyui|midjourney|novelai/i.test(t)) && 'The metadata includes image generation markers.',
     e.trailing ? 'Another ' + e.trailing.bytes + ' bytes follow the image data.'

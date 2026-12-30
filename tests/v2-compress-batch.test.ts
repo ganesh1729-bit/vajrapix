@@ -2,6 +2,8 @@ import { decode } from 'fast-png';
 import { unzipSync } from 'fflate';
 import { describe, expect, it, vi } from 'vitest';
 import { batchPipeline } from '../src/core/batch/batchPipeline';
+import { v2 } from '../src/workers/v2';
+import { readBatchFiles } from '../src/components/common/readBatchFiles';
 import { parsePngChunks } from '../src/core/binary/pngChunks';
 import { compressImage } from '../src/core/compress/compressor';
 import { generateBrandedVaultCoverPng } from '../src/core/vault/brandedCover';
@@ -96,6 +98,42 @@ describe('branded vault cover', () => {
 });
 
 describe('batch pipeline', () => {
+  it('F5 preserves order and progress when a file becomes unreadable', async () => {
+    const files = ['a', 'b', 'c'].map(name => new File([name], name));
+    vi.spyOn(files[1]!, 'arrayBuffer').mockRejectedValue(new Error('NotReadableError'));
+    const inputs = await readBatchFiles(files, () => true);
+    const progress: number[] = [];
+    const result = await batchPipeline(inputs!, e => ({ outputName: e.filename, bytes: e.bytes }),
+      p => progress.push(p.completed));
+    expect(result.items.map(item => item.ok)).toEqual([true, false, true]);
+    expect(result.items[1]).toMatchObject({ id: '1', originalBytes: 1, error: expect.stringMatching(/read/) });
+    expect(progress).toEqual([1, 2, 3]);
+    expect(Object.keys(unzipSync(new Uint8Array(result.zipBytes!)))).toEqual(['a', 'c']);
+    expect(await readBatchFiles(files, () => false)).toBeNull();
+  });
+
+  it.each(['.png', '.vj'])('F6 keeps %s after truncation and collision numbering', async extension => {
+    const outputName = 'x'.repeat(196) + '.jpg' + extension;
+    const result = await batchPipeline(entries.slice(0, 2), e => ({ outputName, bytes: e.bytes }));
+    const names = Object.keys(unzipSync(new Uint8Array(result.zipBytes!)));
+    expect(names).toHaveLength(2);
+    expect(names.every(n => n.length <= 200 && n.endsWith(extension))).toBe(true);
+    expect(names[1]!.endsWith(' (1)' + extension)).toBe(true);
+  });
+
+  it('F2 rejects vault names and native or embedded VJIM before image decoding', async () => {
+    const cover = generateBrandedVaultCoverPng();
+    const vault = new TextEncoder().encode('VJIMpayload');
+    const packed = createPolyglotPng(cover, vault);
+    const inputs = [cover, vault, packed, packed].map((bytes, i) => ({
+      id: String(i), filename: ['a.VJ.PNG', 'raw.jpg', 'renamed.png', 'a.vj.png'][i]!,
+      mimeType: 'image/png', bytes: bytes.slice().buffer,
+    }));
+    const result = await v2.runBatchPipeline(inputs, { task: 'sanitize', format: 'image/png', password: '' }, vi.fn());
+    expect(result.zipBytes).toBeNull();
+    for (const item of result.items) expect(item).toMatchObject({ ok: false, error: expect.stringMatching(/Vault skipped/) });
+  });
+
   const entries = ['../photo.png', 'bad', 'C:\\..\\photo.png', 'photo.png', '..'].map((filename, i) => ({
     filename, id: String(i), mimeType: 'image/png', bytes: Uint8Array.of(i).buffer,
   }));

@@ -60,7 +60,8 @@ export function jpegProfile(bytes: Uint8Array, chunks: BinaryChunkInfo[]) {
         const stride = 1 + (info >> 4);
         if (stride > 2 || i + stride*64 > data.length) break;
         const values = Array.from({ length: 64 }, (_, j) => stride === 1 ? data[i+j]! : v.getUint16(i+2*j));
-        result.tables.push({ id: info & 15, values });
+        const id = info & 15;
+        if (id <= 3 && !values.includes(0)) result.tables.push({ id, values });
         i += stride*64;
       }
     }

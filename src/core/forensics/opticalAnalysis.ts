@@ -24,13 +24,34 @@ function tagKey(key: string) {
 
 // Scan bounded windows even for large HEIC files. A generic MPF directory can
 // also contain thumbnails or gain maps, so require depth-specific evidence.
-function depthSource(bytes: Uint8Array): OpticalMetadataReport['depthMapSource'] {
+function depthSource(bytes: Uint8Array, chunks: ParsedMetadata['binaryChunks']): OpticalMetadataReport['depthMapSource'] {
+  if (!chunks.length) return scanDepth(bytes);
+  let apple = false;
+  for (const { type, offset, length, preview, isValidCrc } of chunks) {
+    if (isValidCrc === false) continue;
+    let data: Uint8Array;
+    if (type === 'iTXt' && preview?.startsWith('XML:com.adobe.xmp: ')) {
+      data = new TextEncoder().encode(preview);
+    } else if (type === 'XMP ') {
+      data = bytes.subarray(offset + 8, offset + 8 + length);
+    } else if ((/^APP1\b/.test(type) && /^(http:\/\/ns\.adobe\.com\/x|<)/i.test(preview ?? '')) ||
+               (/^APP2\b/.test(type) && preview?.startsWith('MPF'))) {
+      data = bytes.subarray(offset + 4, offset + 4 + length);
+    } else continue;
+    const source = scanDepth(data);
+    if (source === 'gdepth-xmp') return source;
+    if (source === 'apple-portrait-mpf') apple = true;
+  }
+  return apple ? 'apple-portrait-mpf' : 'none';
+}
+
+function scanDepth(bytes: Uint8Array): OpticalMetadataReport['depthMapSource'] {
   const decoder = new TextDecoder('latin1');
   const stride = 64 * 1024;
   let apple = false;
   for (let start = 0; start < bytes.length; start += stride) {
     const chunk = decoder.decode(bytes.subarray(start, start + stride + 64)).toLowerCase();
-    if (chunk.includes('gdepth:data') || chunk.includes('http://ns.google.com/photos/1.0/depthmap/')) {
+    if (/\bgdepth:data\s*=\s*["'][^"'\s]|<gdepth:data\s*>\s*[^<\s]/.test(chunk)) {
       return 'gdepth-xmp';
     }
     if (chunk.includes('urn:com:apple:photo:aux:depth') ||
@@ -75,7 +96,7 @@ export function analyzeOpticalMetadata(
   const iso = numeric('iso', 'isospeedratings', 'photographicsensitivity', 'isospeed');
   const estimatedCropFactor = focalLengthMm && focalLength35mm
     ? reading(focalLength35mm / focalLengthMm) : null;
-  const depthMapSource = depthSource(buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer));
+  const depthMapSource = depthSource(buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer), metadata.binaryChunks);
   const notes: string[] = [];
   if (digitalZoomRatio && digitalZoomRatio > 1) {
     notes.push('~' + digitalZoomRatio.toFixed(1) + 'x digital zoom applied');

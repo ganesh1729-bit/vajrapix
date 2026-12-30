@@ -25,7 +25,7 @@ export function DrawingSurface({ label, render, commit, disabled }: {
       y: Math.min(height, Math.max(0, (e.clientY - box.top) * height / box.height)),
     };
   }
-  const surface = <svg aria-label={label} viewBox={['0 0', width, height].join(' ')}
+  const surface = <svg data-drawing-surface="" aria-label={label} viewBox={['0 0', width, height].join(' ')}
     preserveAspectRatio="none"
     className="absolute inset-0 size-full touch-none cursor-crosshair select-none"
     style={{ pointerEvents: panning ? 'none' : 'auto' }}

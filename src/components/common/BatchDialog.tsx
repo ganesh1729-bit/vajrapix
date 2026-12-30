@@ -6,6 +6,7 @@ import { imageEngine, terminateImageWorker } from '../../workers/workerClient';
 import { downloadBlob, formatBytes } from '../../utils/format';
 import { TactileInput, TactileSelect } from './TactileInput';
 import { ActionButton } from './ActionButton';
+import { readBatchFiles } from './readBatchFiles';
 
 const tasks = [
   { value: 'sanitize', label: 'Sanitize' }, { value: 'compress', label: 'Compress' },
@@ -41,12 +42,8 @@ export function BatchDialog({ files, close }: { files: File[]; close: () => void
     reset();
     start(true);
     try {
-      const entries = [];
-      for (const [i,file] of files.entries()) {
-        const bytes = await file.arrayBuffer();
-        if (!current()) return;
-        entries.push({ id: String(i), filename: file.name, mimeType: file.type, bytes });
-      }
+      const entries = await readBatchFiles(files, current);
+      if (!entries || !current()) return;
       processing.current = true;
       const output = await imageEngine.runBatchPipeline(entries, { task, password, format }, p => {
         if (current()) advance(p.completed);

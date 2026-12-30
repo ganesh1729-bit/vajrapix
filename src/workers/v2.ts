@@ -6,9 +6,10 @@ import { stripMetadataAndExport } from '../core/sanitizer/stripAndExport';
 import { estimateDistance, DISTANCE_REFERENCE_PRESETS } from '../core/forensics/distanceMath';
 import { analyzeOpticalMetadata } from '../core/forensics/opticalAnalysis';
 import { generateBrandedVaultCoverPng } from '../core/vault/brandedCover';
+import { hasVaultSignature } from '../core/vault/polyglotPng';
 import { ARGON2_PRESETS } from '../core/vault/argon2';
 import { vaultApi } from './vaultApi';
-import type { BatchFileEntry, BatchProgress, BatchTaskKind, CompressOptions } from '../types/v2';
+import type { BatchInput, BatchProgress, BatchTaskKind, CompressOptions } from '../types/v2';
 import type { ExportFormat } from '../types/image';
 
 interface BatchOptions {
@@ -17,11 +18,14 @@ interface BatchOptions {
   password: string;
 }
 
-async function runBatchPipeline(entries: BatchFileEntry[], options: BatchOptions,
+async function runBatchPipeline(entries: BatchInput[], options: BatchOptions,
   progress: (value: BatchProgress) => void) {
   const { task, format, password } = options;
   try {
     const result = await batchPipeline(entries, async ({ bytes, filename }) => {
+      if (/\.vj(\.png)?$/i.test(filename) || hasVaultSignature(bytes)) {
+        throw new Error('Vault skipped. Open it separately in Vault to protect its encrypted contents.');
+      }
       const stem = filename.replace(/\.[^.]*$/, '');
       if (task === 'lock-vj') {
         if (!password.trim()) throw new Error('Enter a passphrase.');

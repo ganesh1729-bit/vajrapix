@@ -1,4 +1,5 @@
 import { plainEnglishSummary } from '../src/core/inspector/plainEnglishSummary';
+import { analyzeOpticalMetadata } from '../src/core/forensics/opticalAnalysis';
 import { normalizeTag } from '../src/core/metadata/tagReader';
 import { describe, expect, it } from 'vitest';
 import { zlibSync } from 'fflate';
@@ -13,6 +14,41 @@ const join = (...parts: Uint8Array[]) => new Uint8Array(parts.flatMap(p => [...p
 const png = (...parts: Uint8Array[]) => buildSyntheticPng([makeIhdrChunk(1, 1), ...parts, makePngChunk('IEND', new Uint8Array())]);
 
 describe('Inspector evidence', () => {
+  it('F8 distinguishes ordinary comments from depth and HDR metadata', async () => {
+    const bytes = png(makePngChunk('tEXt', text('Comment\0No GDepth:Data or GainMap here')),
+      makePngChunk('tEXt', text('Comment\0GDepth:Data="abc" hdrgm:Version AppleDepth')),
+      makePngChunk('IDAT', zlibSync(new Uint8Array(5))));
+    const meta = await parseImageMetadata(bytes);
+    const evidence = buildEvidence(bytes.slice().buffer, '', meta);
+    expect(analyzeOpticalMetadata(meta, bytes).hasEmbeddedDepthMap).toBe(false);
+    expect(evidence.auxiliary).toEqual([]);
+    expect(plainEnglishSummary(meta, evidence, scorePrivacyRisk(meta)).paragraphs.join(' ')).not.toMatch(/gain map/i);
+    const xmp = png(makePngChunk('iTXt', text('XML:com.adobe.xmp\0\0\0\0\0<x GDepth:Data="abc" hdrgm:Version="1"/>')));
+    const tagged = await parseImageMetadata(xmp);
+    expect(analyzeOpticalMetadata(tagged, xmp).depthMapSource).toBe('gdepth-xmp');
+    expect(buildEvidence(xmp.slice().buffer, '', tagged).auxiliary).toHaveLength(1);
+  });
+
+  it.each([0, 16])('F9 rejects zero quantizers at DQT precision byte %i', async info => {
+    const values = new Uint8Array(info ? 128 : 64).fill(1);
+    values.fill(0, values.length - (info ? 2 : 1));
+    const bytes = join(buildSyntheticJpeg([makeJpegSegment(0xdb, join(Uint8Array.of(info), values))]));
+    const meta = await parseImageMetadata(bytes);
+    const evidence = buildEvidence(bytes.buffer, '', meta);
+    expect(evidence.jpeg?.tables).toEqual([]);
+    expect(evidence.jpeg?.quality).toBeUndefined();
+    expect(plainEnglishSummary(meta, evidence, scorePrivacyRisk(meta)).paragraphs.join(' ')).not.toContain('%');
+  });
+
+  it('F7 omits printable Latin-1 JPEG bytes from every summary field', async () => {
+    const bytes = png(makePngChunk('tEXt', Buffer.from('Camera\0\xff\xd8\xff\xe0JFIF', 'latin1')),
+      makePngChunk('IDAT', zlibSync(new Uint8Array(5))));
+    const meta = await parseImageMetadata(bytes);
+    expect(meta.device).toContain('JFIF');
+    const summary = plainEnglishSummary(meta, buildEvidence(bytes.slice().buffer, '', meta), scorePrivacyRisk(meta));
+    expect([summary.verdict, ...summary.paragraphs].join(' ')).not.toMatch(/ÿ|JFIF|device identity/);
+  });
+
   it('reports prior Google processing alongside surviving tags, compression and filename evidence', async () => {
     const bytes = join(buildSyntheticJpeg([
       makeJpegSegment(0xdb, new Uint8Array([0, ...Array(64).fill(20)])),

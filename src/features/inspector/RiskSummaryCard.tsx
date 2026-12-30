@@ -34,7 +34,7 @@ export function RiskSummaryCard({ report, onStripClick }: { report: InspectResul
           {expanded ? 'Hide summary' : 'Summarize in Plain English'}
         </ActionButton>
         {expanded && <div className="space-y-3 rounded-table bg-surface-2 p-4 text-sm leading-relaxed">
-          {report.summary?.paragraphs.map((text, index) => <p key={index}>
+          {report.summary?.paragraphs.map((text, index) => <p key={index} className={text.startsWith('Local AI Check') ? 'border-t border-border-subtle pt-3' : undefined}>
             {text}
             {report.stats && index === 1 &&
               ` The image measures ${report.stats.width} × ${report.stats.height} pixels.`}

@@ -1,5 +1,13 @@
 import type { BinaryEvidence, ParsedMetadata, PrivacyRiskReport } from '../../types/metadata';
 
+import type { AiDetectionResult } from '../../types/v3';
+
+export function aiAppendix(ai: AiDetectionResult) {
+  const verdict = { 'likely-ai': 'Likely AI', 'likely-camera': 'Likely Camera', inconclusive: 'Inconclusive' };
+  return [`Local AI Check · ${ai.modelId} reported ${verdict[ai.verdict]} (${Math.round(ai.aiProbability * 100)}% estimated AI probability).`,
+    ...ai.caveats].join(' ');
+}
+
 const list = new Intl.ListFormat('en', { type: 'conjunction' });
 const sentences = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(' ');
 
@@ -76,7 +84,7 @@ function compression(m: ParsedMetadata, e: BinaryEvidence) {
   );
 }
 
-export function plainEnglishSummary(m: ParsedMetadata, e: BinaryEvidence, risk: PrivacyRiskReport) {
+export function plainEnglishSummary(m: ParsedMetadata, e: BinaryEvidence, risk: PrivacyRiskReport, ai?: AiDetectionResult) {
   const device = clean(m.device) || [tag(m, 'Make'), tag(m, 'Model')].filter(Boolean).join(' ');
   const software = clean(m.software) || tag(m, 'Software', 'CreatorTool');
   const app = processor(software, e, device);
@@ -129,5 +137,6 @@ export function plainEnglishSummary(m: ParsedMetadata, e: BinaryEvidence, risk: 
   );
   const paragraphs = [origin, compression(m, e), action].filter(Boolean);
   if (paragraphs.length === 1) paragraphs.unshift(verdict);
+  if (ai) paragraphs.push(aiAppendix(ai));
   return { verdict, paragraphs };
 }

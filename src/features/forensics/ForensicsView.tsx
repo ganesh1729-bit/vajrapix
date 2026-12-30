@@ -1,3 +1,5 @@
+import { useAiStore } from '../../store/useAiStore';
+import { Depth } from './AiForensics';
 import { DistancePanel } from './DistancePanel';
 import { SharePhoto } from '../../components/common/SharePhoto';
 import { Download, RotateCcw, ScanEye, Loader2 } from 'lucide-react';
@@ -16,15 +18,20 @@ import { ForensicPresets, type ForensicPreset } from './ForensicPresets';
 
 
 export function ForensicsView() {
-  const [measure, toggle] = useState(false);
+  const [tab, toggle] = useState(0);
   const { isLoading, clearProcessedOutput } = useWorkspaceStore();
   return <div className="space-y-3">
-    <div className="grid grid-cols-2 gap-2">
-      {['Filters','Distance Estimator'].map((label,i) => <ActionButton key={label} disabled={isLoading}
-        variant={measure === !!i ? 'primary' : 'secondary'}
-        onClick={() => { if (measure !== !!i) { clearProcessedOutput(); toggle(!!i); } }}>{label}</ActionButton>)}
+    <div className="flex gap-2 overflow-x-auto pb-1">
+      {['Filters','Distance Estimator','AI Detection ↗','AI Depth'].map((label,i) => <ActionButton key={label} size="sm" className="shrink-0 whitespace-nowrap" disabled={isLoading}
+        variant={tab === i ? 'primary' : 'secondary'}
+        onClick={() => {
+          if (i === 2) {
+            useAiStore.setState({ inspectorMode: 'AI Detection' });
+            useWorkspaceStore.getState().setActiveTab('inspector');
+          } else if (tab !== i) { clearProcessedOutput(); toggle(i); }
+        }}>{label}</ActionButton>)}
     </div>
-    {measure ? <DistancePanel /> : <Filters />}
+    {tab === 0 ? <Filters /> : tab === 1 ? <DistancePanel /> : <Depth send={() => toggle(1)} />}
   </div>;
 }
 

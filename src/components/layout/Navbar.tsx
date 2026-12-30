@@ -13,6 +13,7 @@ import {
 import { useState } from 'react';
 import { useWorkspaceStore, type WorkspaceTab } from '../../store/useWorkspaceStore';
 
+import { AiModelsDrawer, ModelTrigger } from '../common/AiModelsDrawer';
 import { Dropzone } from '../common/Dropzone';
 
 const NAV_TABS: ReadonlyArray<{
@@ -54,7 +55,7 @@ export function Navbar() {
         {/* Feature Pill Tabs */}
         <nav
           aria-label="Vajrapix tools"
-          className="order-3 flex min-w-0 w-full snap-x overflow-x-auto items-center gap-1 md:justify-center pb-0.5 xl:order-2 xl:w-auto xl:max-w-full xl:pb-0"
+          className="order-3 flex min-w-0 w-full snap-x overflow-x-auto items-center gap-1 md:justify-center pb-0.5 2xl:order-2 2xl:w-auto xl:max-w-full xl:pb-0"
         >
           {NAV_TABS.map(({ id, label, Icon }) => {
             const active = activeTab === id;
@@ -78,7 +79,7 @@ export function Navbar() {
         </nav>
 
         {/* Right Utility Cluster */}
-        <div className="order-2 flex items-center gap-2 xl:order-3">
+        <div className="order-2 flex items-center gap-1 sm:gap-2 2xl:order-3">
           {previewUrl && (
             <div className="hidden xl:flex items-center gap-1.5">
               <Dropzone className="inline-flex bg-surface-1">Replace
@@ -95,6 +96,8 @@ export function Navbar() {
             </div>
           )}
 
+          <ModelTrigger />
+          <AiModelsDrawer />
           {/* Zero-Upload Privacy Proof Pill + Popover */}
           <div className="relative">
             <button
@@ -104,7 +107,7 @@ export function Navbar() {
               className="inline-flex items-center gap-1.5 rounded-control border border-border-ink bg-surface-1 px-3 py-1.5 tabular-mono text-[11px] font-semibold text-ink-primary tactile-press-sm cursor-pointer"
             >
               <span className="h-2 w-2 rounded-control bg-accent rounded-full" aria-hidden="true" />
-              <span className="hidden sm:inline">0 B Uploaded · Local</span>
+              <span className="hidden sm:inline">0 B Photo Uploaded · Local</span>
               <span className="sm:hidden">Local</span>
             </button>
 
@@ -126,7 +129,7 @@ export function Navbar() {
                     <span>Zero-Upload Architecture</span>
                   </div>
                   <p className="mt-1.5 text-xs text-ink-secondary leading-relaxed">
-                    Images and reports stay in this browser. Processing runs locally with bundled code and fonts.
+                    Images and reports stay in this browser. AI models download only when you run a tool.
                   </p>
                   <div className="mt-3 flex items-center justify-between border-t border-border-subtle pt-2.5 tabular-mono text-[11px] text-ink-secondary">
                     <span>Network Uploads</span>

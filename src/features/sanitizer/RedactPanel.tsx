@@ -1,3 +1,4 @@
+import { usePiiReview } from './PiiReview';
 import { useState } from 'react';
 import { DrawingSurface, type Point } from '../../components/common/DrawingSurface';
 import { ActionButton } from '../../components/common/ActionButton';
@@ -26,6 +27,7 @@ export function RedactPanel() {
     setActiveTab, redaction, previewUrl } = useWorkspaceStore();
   const [tool, choose] = useState<RedactionTool>('blackout-rect');
   const [strokes, update] = useState<RedactionStroke[]>([]);
+  const review = usePiiReview(masks => update(prev => [...prev, ...masks]));
   const [radius, resize] = useState(Math.max(5, Math.round((dimensions?.width ?? 800) / 40)));
   const [blockSize, setBlockSize] = useState(Math.max(12, Math.round((dimensions?.width ?? 800) / 48)));
 
@@ -73,6 +75,7 @@ export function RedactPanel() {
   }
   return <PanelCard className="space-y-3 text-sm">
     <h2 className="font-bold">Redact Pixels</h2>
+    {review.card}
     <p>Draw on the main preview. Amber marks show where blocks will be pixelated. Use blackout for sensitive details.</p>
     <div className="grid grid-cols-2 gap-2">{tools.map(([id,label]) =>
       <ActionButton key={id} size="sm" variant={tool === id ? 'primary' : 'secondary'}
@@ -82,7 +85,7 @@ export function RedactPanel() {
     {tool.startsWith('pixelate') && <TactileSlider label="Block size (px)" min={8}
       max={Math.max(64, Math.round((dimensions?.width ?? 800) / 8))} value={blockSize} onChange={setBlockSize} />}
     <DrawingSurface label="Redaction viewport" disabled={isLoading}
-      render={path => (path.length ? [...strokes, stroke(path)] : strokes).map(mask)}
+      render={path => <>{(path.length ? [...strokes, stroke(path)] : strokes).map(mask)}{review.overlay}</>}
       commit={path => {
         const next = stroke(path);
         if ('rect' in next && (!next.rect.width || !next.rect.height)) return;

@@ -1,3 +1,6 @@
+import { nativeCenter, communityInput } from './classifierFrames';
+import { COMMUNITY_MODEL_ID } from './modelRegistry';
+import { assertionMarkers, signals } from './signals';
 import type { InspectResult, ParsedMetadata } from '../../types/metadata';
 import type { AiDetectionResult } from '../../types/v3';
 import { getPipeline, toRawImage, type ImageInput, type ModelOptions, type Progress } from './runtime';
@@ -5,52 +8,6 @@ import { getPipeline, toRawImage, type ImageInput, type ModelOptions, type Progr
 export interface DetectionOptions extends ModelOptions {
   metadata?: ParsedMetadata;
   markers?: InspectResult['evidence']['aiMarkers'];
-}
-
-// Inspector previews identify the container only. Look for IPTC source-type
-// declarations inside its binary payload without claiming signature verification.
-function assertionMarkers(input: ImageInput, { metadata, markers = [] }: DetectionOptions) {
-  if (!(input instanceof ArrayBuffer) || !metadata) return markers;
-  const bytes = new Uint8Array(input);
-  const decoder = new TextDecoder('latin1');
-  for (const { type, offset, length } of metadata.binaryChunks) {
-    if (!['APP11', 'caBX', 'C2PA'].includes(type)) continue;
-    const start = offset + (type === 'APP11' ? 4 : 8);
-    const end = Math.min(start + length, bytes.length);
-    for (let i = start; i < end; i += 65536) {
-      const text = decoder.decode(bytes.subarray(i, Math.min(i + 65536 + 64, end)));
-      if (/digitalSourceType\/(?:compositeWith)?trainedAlgorithmicMedia/i.test(text)) {
-        return [...markers, 'C2PA trainedAlgorithmicMedia'];
-      }
-    }
-  }
-  return markers;
-}
-
-function signals({ metadata, markers = [] }: DetectionOptions) {
-  const found: AiDetectionResult['deterministicSignals'] = [];
-  const fields = [
-    ...markers, metadata?.software ?? '',
-    ...metadata?.entries.map(e => e.key + ': ' + e.value) ?? [],
-    ...metadata?.binaryChunks.map(c => c.type + ' ' + (c.preview ?? '')) ?? [],
-    ...Object.entries(metadata?.rawTags ?? {}).map(([k, v]) => k + ': ' + (typeof v === 'string' ? v : '')),
-  ];
-  const has = (pattern: RegExp) => fields.some(field => pattern.test(field));
-  if (has(/trainedAlgorithmicMedia|compositeWithTrainedAlgorithmicMedia|c2pa.{0,40}\bai[- ]generated\b/i)) {
-    found.push({ label: 'C2PA / IPTC AI assertion', indicates: 'ai', detail: 'Declared AI generation or compositing. Signature unverified.' });
-  } else if (has(/\bc2pa\b|\bcaBX\b|jumbf/i)) {
-    found.push({ label: 'C2PA container', indicates: 'neutral', detail: 'Presence alone does not identify AI generation.' });
-  }
-  if (has(/stable diffusion|comfyui|negative prompt:|^(?:(?:iTXt|tEXt|zTXt) )?(?:parameters|prompt|workflow)(?:[:\0=]|$)/i)) {
-    found.push({ label: 'Stable Diffusion / ComfyUI', indicates: 'ai', detail: 'Generation parameters or a prompt/workflow field is present.' });
-  }
-  if (has(/midjourney|dall[- ]?e\b|firefly|novelai/i)) {
-    found.push({ label: 'Generator trace', indicates: 'ai', detail: 'Metadata names a generative image tool.' });
-  }
-  if (metadata?.device || metadata?.entries.some(e => e.category === 'camera' || e.category === 'device')) {
-    found.push({ label: 'Camera EXIF', indicates: 'camera', detail: 'Device or capture settings are present.' });
-  }
-  return found;
 }
 
 export function evaluateDetection(classifierScores: AiDetectionResult['classifierScores'], options: DetectionOptions = {}) {
@@ -63,8 +20,8 @@ export function evaluateDetection(classifierScores: AiDetectionResult['classifie
   for (const { label, score } of classifierScores) {
     if (!Number.isFinite(score) || score < 0 || score > 1) continue;
     const text = label.toLowerCase().replaceAll('_', ' ');
-    if (/\b(real|human|camera|natural|authentic|non[- ]ai|not[- ]ai)\b/.test(text)) camera += score;
-    else if (/\b(artificial|ai|fake|synthetic|generated)\b/.test(text)) ai += score;
+    if (/\b(real|realism|human|camera|natural|authentic|non[- ]ai|not[- ]ai)\b/.test(text)) camera += score;
+    else if (/\b(artificial|ai|deepfake|fake|synthetic|generated)\b/.test(text)) ai += score;
   }
   if (!ai && !camera) caveats.push('No recognized classifier labels. Only metadata contributes to this score.');
   // Unknown label mass stays neutral. Avoid turning a single low score into certainty.
@@ -72,7 +29,7 @@ export function evaluateDetection(classifierScores: AiDetectionResult['classifie
   if (classifierScores.length === 1 && (ai || camera)) aiProbability = ai || 1 - camera;
   if (deterministicSignals.some(s => s.indicates === 'ai')) aiProbability += (1 - aiProbability) * 0.6;
   if (deterministicSignals.some(s => s.indicates === 'camera')) aiProbability *= 0.9;
-  const verdict: AiDetectionResult['verdict'] = aiProbability >= 0.7 ? 'likely-ai'
+  const verdict: AiDetectionResult['verdict'] = aiProbability >= 0.65 ? 'likely-ai'
     : aiProbability <= 0.3 ? 'likely-camera' : 'inconclusive';
   return { aiProbability, verdict, deterministicSignals, classifierScores, caveats };
 }
@@ -81,7 +38,40 @@ export async function runAiDetection(input: ImageInput, options: DetectionOption
   const start = performance.now();
   const image = await toRawImage(input);
   const { pipe, modelId, backend } = await getPipeline('ai-detect', options, emit);
-  const scores = await pipe(image, { top_k: null });
+  const community = modelId === COMMUNITY_MODEL_ID;
+  async function classify(frame: typeof image): Promise<AiDetectionResult['classifierScores']> {
+    if (!community) return pipe(frame, { top_k: null });
+    // Single-logit binary classifier. Softmax over one value would always return 1.
+    const pixel_values = await communityInput(frame);
+    try {
+      const { logits } = await pipe.model({ pixel_values });
+      try {
+        const logit = Number(logits.data[0]);
+        if (logits.data.length !== 1 || !Number.isFinite(logit)) throw new Error('Unexpected ViT output.');
+        const score = 1 / (1 + Math.exp(-logit));
+        return [{ label: 'AI', score }, { label: 'Camera', score: 1 - score }];
+      } finally {
+        logits.dispose();
+      }
+    } finally {
+      pixel_values.dispose();
+    }
+  }
+
+  const global = await classify(image);
+  const size = community ? 384 : 224;
+  const crop = image.width > 512 && image.height > 512 ? await classify(nativeCenter(image, size)) : undefined;
+  // Align by label because the pipeline sorts each pass independently.
+  const scores = crop ? global.map(({ label, score }) => ({
+    label, score: 0.6 * score + 0.4 * (crop.find(item => item.label === label)?.score ?? score),
+  })) : global;
   const result = evaluateDetection(scores, { ...options, markers: assertionMarkers(input, options) });
-  return { ...result, modelId, backend, durationMs: performance.now() - start };
+  const bytes = options.metadata?.fileSizeBytes ?? (input instanceof ArrayBuffer ? input.byteLength : undefined);
+  const bitsPerPixel = bytes === undefined ? undefined : bytes * 8 / (image.width * image.height);
+  if (bitsPerPixel !== undefined && bitsPerPixel < 0.45) {
+    result.caveats.unshift(`Low bitrate (${bitsPerPixel.toFixed(3)} bits/pixel). Heavy compression may erase clues or mimic AI artifacts. Treat the result with caution.`);
+  }
+  return { ...result, modelId, backend, bitsPerPixel, durationMs: performance.now() - start,
+    globalScore: evaluateDetection(global).aiProbability,
+    cropScore: crop && evaluateDetection(crop).aiProbability, cropSize: crop && size };
 }

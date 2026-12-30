@@ -17,7 +17,15 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@huggingface/transformers', () => ({
   env: {}, LogLevel: { WARNING: 2 },
   ModelRegistry: { is_pipeline_cached: mocks.cached, clear_pipeline_cache: mocks.clear },
+  Tensor: class {
+    constructor(public type: string, public data: Float32Array, public dims: number[]) {}
+    dispose() {}
+  },
   RawImage: class {
+    channels = 4;
+    async resize(width: number, height: number) {
+      return { width, height, channels: 4, data: new Uint8ClampedArray(width * height * 4) };
+    }
     static fromBlob() { return new this(new Uint8ClampedArray(4), 1, 1); }
     constructor(public data: Uint8ClampedArray, public width: number, public height: number) {}
     toBlob() { return new Blob(); }
@@ -40,7 +48,9 @@ beforeEach(() => {
         { label: 'car', score: 1 },
       ];
       return [{ label: 'AI generated', score: 0.4 }, { label: 'REAL', score: 0.6 }];
-    }, { dispose: mocks.dispose });
+    }, { dispose: mocks.dispose, model: async () => ({
+      logits: { data: [Math.log(0.4 / 0.6)], dispose: vi.fn() },
+    }) });
   });
 });
 
@@ -53,7 +63,8 @@ afterEach(async () => {
 
 it('resolves the MIT default, backend-specific SMOGY and validated custom models', async () => {
   expect((await resolveModel('ai-detect', options)).model).toMatchObject({
-    id: 'distilled-vit', license: 'MIT', modelId: 'onnx-community/ai-image-detect-distilled-ONNX',
+    id: 'community-forensics', license: 'MIT', isDefault: true, isCommercialSafe: true,
+    modelId: 'onnx-community/CommunityForensics-DeepfakeDet-ViT-ONNX',
   });
   const preferences = { selectedPresetIds: { 'ai-detect': 'smogy-swin' }, customOverrides: {} };
   expect((await resolveModel('ai-detect', { ...options, preferences })).model)
@@ -63,6 +74,48 @@ it('resolves the MIT default, backend-specific SMOGY and validated custom models
   } });
   expect((await custom('owner/custom')).model.modelId).toBe('owner/custom');
   await expect(custom('../untrusted')).rejects.toThrow(/owner/);
+});
+
+it('converts a single logit, blends full frame and native 384px pixels, and warns below 0.45 bpp', async () => {
+  const model = vi.fn().mockResolvedValueOnce({ logits: { data: [Math.log(4)], dispose: vi.fn() } })
+    .mockResolvedValueOnce({ logits: { data: [-Math.log(4)], dispose: vi.fn() } });
+  mocks.pipeline.mockResolvedValueOnce({ model, dispose: mocks.dispose });
+  const width = 800, height = 640;
+  const data = new Uint8ClampedArray(width * height * 4);
+  data[((height - 384) / 2 * width + (width - 384) / 2) * 4] = 255;
+  const result = await runAiDetection({ width, height, data }, { ...options, metadata: {
+    fileSizeBytes: 25600, format: 'jpeg', entries: [], rawTags: {}, totalTagCount: 0, binaryChunks: [],
+  } });
+  expect(model).toHaveBeenCalledTimes(2);
+  const crop = model.mock.calls[1]![0].pixel_values;
+  expect(crop.dims).toEqual([1,3,384,384]);
+  expect(crop.data[0]).toBeCloseTo((1 - 0.48145466) / 0.26862954);
+  expect(crop.data[1]).toBeCloseTo(-0.48145466 / 0.26862954);
+  expect(result.globalScore).toBeCloseTo(0.8);
+  expect(result.cropScore).toBeCloseTo(0.2);
+  expect(result.aiProbability).toBeCloseTo(0.56);
+  expect(result.bitsPerPixel).toBeCloseTo(0.4);
+  expect(result.caveats.join(' ')).toContain('Low bitrate');
+});
+
+it('aligns reversed face labels across 224px passes and skips a crop at 512px', async () => {
+  const classifier = vi.fn().mockResolvedValueOnce([{ label: 'Realism', score: .6 }, { label: 'Deepfake', score: .4 }])
+    .mockResolvedValueOnce([{ label: 'Deepfake', score: .9 }, { label: 'Realism', score: .1 }])
+    .mockResolvedValueOnce([{ label: 'Deepfake', score: .65 }, { label: 'Realism', score: .35 }]);
+  mocks.pipeline.mockResolvedValueOnce(Object.assign(classifier, { dispose: mocks.dispose }));
+  const prefs = { selectedPresetIds: { 'ai-detect': 'deepfake-face-v2' }, customOverrides: {} };
+  const scan = (width: number) => runAiDetection({ width, height: 640, data: new Uint8ClampedArray(width * 640 * 4) },
+    { ...options, preferences: prefs, metadata: { fileSizeBytes: width * 36, format: 'jpeg',
+      entries: [], rawTags: {}, totalTagCount: 0, binaryChunks: [] } });
+  const both = await scan(640);
+  expect(both.aiProbability).toBeCloseTo(.6);
+  expect(both.cropSize).toBe(224);
+  expect(classifier.mock.calls[1]![0]).toMatchObject({ width: 224, height: 224 });
+  expect(both.caveats.join(' ')).not.toContain('Low bitrate');
+  const small = await scan(512);
+  expect(small.cropScore).toBeUndefined();
+  expect(small.verdict).toBe('likely-ai');
+  expect(classifier).toHaveBeenCalledTimes(3);
 });
 
 it('requires shader-f16 and survives an adapter rejection', async () => {

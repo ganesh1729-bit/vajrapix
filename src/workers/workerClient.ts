@@ -80,6 +80,7 @@ function clonePixelsForTransfer(pixels: RawPixelBuffer): RawPixelBuffer {
 type Args<K extends keyof ImageWorkerApi> = Parameters<ImageWorkerApi[K]>;
 
 export const imageEngine = {
+  buildProvenanceGraph: (...args: Args<'buildProvenanceGraph'>) => request(w => w.buildProvenanceGraph(...args)),
   compressImage: (...args: Args<'compressImage'>) => request(w => w.compressImage(...args)),
   applyRedaction: (...args: Args<'applyRedaction'>) => request(w => w.applyRedaction(...args)),
   analyzeOpticalMetadata: (...args: Args<'analyzeOpticalMetadata'>) => request(w => w.analyzeOpticalMetadata(...args)),

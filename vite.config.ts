@@ -32,6 +32,13 @@ export default defineConfig({
         file_handlers: [vaultFileHandler],
       },
       workbox: {
+        // Only cache large inference runtimes when the corresponding engine is used.
+        globIgnores: ['**/ort-wasm-*.wasm', '**/tesseract-core-*.js'],
+        runtimeCaching: [{
+          urlPattern: /\/assets\/(?:ort-wasm-[\w.-]+\.wasm|tesseract-core-[\w.-]+\.js)$/,
+          handler: 'CacheFirst',
+          options: { cacheName: 'vajrapix-ai-runtimes', expiration: { maxEntries: 4 } },
+        }],
         globPatterns: ['**/*.{js,css,html,svg,png,wasm,woff,woff2,webmanifest}'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       },

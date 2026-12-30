@@ -70,6 +70,7 @@ export interface ModelPreset {
   license: string;
   isCommercialSafe: boolean;
   isDefault: boolean;
+  focus?: string;
   speedTier: 'fast' | 'balanced' | 'heavy';
   description: string;
   bestFor: string;
@@ -117,6 +118,10 @@ interface AiResult {
 export interface AiDetectionResult extends AiResult {
   /** Probability from 0 to 1. */
   aiProbability: number;
+  globalScore?: number;
+  cropScore?: number;
+  cropSize?: number;
+  bitsPerPixel?: number;
   verdict: 'likely-ai' | 'inconclusive' | 'likely-camera';
   deterministicSignals: Array<{
     label: string;

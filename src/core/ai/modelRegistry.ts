@@ -2,18 +2,30 @@ import type {
   AiBackend, AiModelPreferences, AiTaskId, CustomModelOverride, ModelPreset,
 } from '../../types/v3';
 
+export const COMMUNITY_MODEL_ID = 'onnx-community/CommunityForensics-DeepfakeDet-ViT-ONNX';
+
 export const MODEL_PRESETS: readonly Readonly<ModelPreset>[] = [
   {
-    id: 'distilled-vit', task: 'ai-detect', name: 'Distilled ViT',
-    modelId: 'onnx-community/ai-image-detect-distilled-ONNX',
-    pipelineTask: 'image-classification', dtype: 'q8', approxSizeMb: 15,
-    license: 'MIT', isCommercialSafe: true, isDefault: true, speedTier: 'fast',
-    description: 'A lightweight classifier that looks for signs of AI generation.',
-    bestFor: 'Quick checks on phones and laptops.',
-    tradeoffs: 'Editing and compression can change the score. A score cannot prove origin.',
+    id: 'community-forensics', task: 'ai-detect', name: 'CommunityForensics ViT-384',
+    modelId: COMMUNITY_MODEL_ID, focus: 'Recommended',
+    pipelineTask: 'image-classification', dtype: 'fp16', wasmDtype: 'fp32',
+    approxSizeMb: 72, wasmSizeMb: 144, license: 'MIT', isCommercialSafe: true, isDefault: true,
+    speedTier: 'heavy',
+    description: 'Checks 384×384 inputs for generation traces. Trained on 2.7 million images across 4,803 generators.',
+    bestFor: 'General checks across a wide range of image generators.',
+    tradeoffs: 'Larger download and more memory. Uses higher precision to reduce quantization errors.',
   },
   {
-    id: 'smogy-swin', task: 'ai-detect', name: 'SMOGY Swin (non-commercial only)',
+    id: 'distilled-vit', task: 'ai-detect', name: 'Distilled ViT', focus: 'Ultra-Light',
+    modelId: 'onnx-community/ai-image-detect-distilled-ONNX',
+    pipelineTask: 'image-classification', dtype: 'q8', approxSizeMb: 15,
+    license: 'MIT', isCommercialSafe: true, isDefault: false, speedTier: 'fast',
+    description: 'A lightweight classifier that looks for signs of AI generation.',
+    bestFor: 'Fast checks on phones and slow connections.',
+    tradeoffs: 'May miss newer 2025–2026 generators, particularly after editing.',
+  },
+  {
+    id: 'smogy-swin', task: 'ai-detect', name: 'SMOGY Swin', focus: 'Art & newer generators · Non-commercial',
     modelId: 'onnx-community/SMOGY-Ai-images-detector-ONNX',
     pipelineTask: 'image-classification', dtype: 'q4f16', wasmDtype: 'q8',
     approxSizeMb: 53, wasmSizeMb: 93,
@@ -21,6 +33,15 @@ export const MODEL_PRESETS: readonly Readonly<ModelPreset>[] = [
     description: 'A larger classifier tuned for newer image generators.',
     bestFor: 'A second opinion on possible SDXL, Midjourney or Flux images.',
     tradeoffs: 'Non-commercial use only. Requires more memory and can still misclassify photos.',
+  },
+  {
+    id: 'deepfake-face-v2', task: 'ai-detect', name: 'Deepfake Face v2', focus: 'Portraits & faces',
+    modelId: 'onnx-community/Deep-Fake-Detector-v2-Model-ONNX',
+    pipelineTask: 'image-classification', dtype: 'q8', approxSizeMb: 87,
+    license: 'Apache-2.0', isCommercialSafe: true, isDefault: false, speedTier: 'balanced',
+    description: 'Looks for facial manipulation in a 224×224 image.',
+    bestFor: 'Close portraits and images with a prominent human face.',
+    tradeoffs: 'Less useful on landscapes, small faces and stylized art. The crop may miss an off-centre face.',
   },
   {
     id: 'depth-anything-v2-small', task: 'depth', name: 'Depth Anything V2 Small',

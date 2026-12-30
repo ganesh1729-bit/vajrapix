@@ -4,9 +4,9 @@ import { copyTextToClipboard } from '../../utils/format';
 import { ActionButton } from './ActionButton';
 
 const tools = [
-  ['Inspector', 'Photo', 'Scan', 'EXIF / DQT / GPS', 'Open a photo in Inspector.', 'Check optical data and depth markers.'],
-  ['Sanitizer', '5 tags', 'Strip', '0 tags verified', 'Redact pixels or choose a cleaning preset.', 'Check Clean Proof and download the image.'],
-  ['Forensics', 'Pixels', 'Bit 0 / ELA', 'Hidden detail', 'Estimate distance or inspect pixel changes.', 'Compare the reveal and export a snapshot.'],
+  ['Inspector', 'Photo', 'Scan', 'EXIF / DQT / GPS', 'Check photo clues with AI Detection.', 'Trace the file journey in Graph & Map.'],
+  ['Sanitizer', '5 tags', 'Strip', '0 tags verified', 'Review Auto-PII boxes and redact pixels.', 'Check Clean Proof and download the image.'],
+  ['Forensics', 'Pixels', 'Bit 0 / ELA', 'Hidden detail', 'Explore filters and AI Depth.', 'Compare depth or measure distance.'],
   ['Watermark', 'Photo', 'Logo / bits', 'Marked PNG', 'Add text, a logo or a hidden message.', 'Save as PNG to preserve hidden bits.'],
   ['Convert', '.jpg', 'Re-encode', '.png .webp .ico', 'Convert or compress to a target size.', 'Drop multiple images for a Batch ZIP.'],
   ['Vault', 'Photo', 'Lock', '.vj / PNG / HTML / PDF', 'Choose protection and download the locked file.', 'Drop a .vj or .vj.png here to unlock it.'],

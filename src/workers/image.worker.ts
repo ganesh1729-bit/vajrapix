@@ -1,3 +1,5 @@
+import { buildProvenanceGraph } from '../core/inspector/provenanceGraph';
+import { assertionMarkers, signals } from '../core/ai/signals';
 import { v2 } from './v2';
 import { redactPixels } from '../core/redaction/redactPixels';
 import type { RedactionStroke, OpticalMetadataReport } from '../types/v2';
@@ -47,7 +49,7 @@ import { applyEla } from '../core/forensics/ela';
 import { encodeExactPng, decodeExactPng } from '../core/watermark/exactPng';
 import { pixelStats } from './pixelStats';
 
-export type InspectResponse = InspectResult & { optical: OpticalMetadataReport };
+export type InspectResponse = InspectResult & { optical: OpticalMetadataReport; signals?: ReturnType<typeof signals> };
 
 async function decode(buffer: ArrayBuffer) {
   return decodeExactPng(buffer) ?? decodeImageToRawPixels(buffer);
@@ -61,6 +63,7 @@ export interface SanitizeResponse {
 const workerApi = {
   ...vaultApi,
   ...v2,
+  buildProvenanceGraph,
   async applyRedaction(buffer: ArrayBuffer, strokes: RedactionStroke[]) {
     const { pixels, report } = redactPixels(await decode(buffer), strokes);
     const bytes = encodeExactPng(pixels);
@@ -81,6 +84,8 @@ const workerApi = {
     } catch {
       // Header inspection still works for files without decodable pixels.
     }
+    const markers = assertionMarkers(buffer, { metadata, markers: evidence.aiMarkers });
+    report.signals = signals({ metadata, markers });
     if (metadata.thumbnail) {
       const copy = metadata.thumbnail.bytes.slice();
       metadata.thumbnail.bytes = copy;

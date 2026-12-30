@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useAiStore } from '../../store/useAiStore';
 import { DrawingSurface, type Point } from '../../components/common/DrawingSurface';
 import { PanelCard } from '../../components/common/PanelCard';
 import { TactileInput, TactileSelect } from '../../components/common/TactileInput';
@@ -14,6 +15,8 @@ const objects = [
 
 export function DistancePanel() {
   const { dimensions, inspectResult } = useWorkspaceStore();
+  const depth = useAiStore(s => s.aiDepthResult);
+  const [cue, setCue] = useState<number>();
   const [lens, change] = useState(String(inspectResult?.optical.focalLength35mm ?? ''));
   const [preset, select] = useState<DistanceReferencePreset>('adult-person');
   const [custom, edit] = useState('');
@@ -55,7 +58,16 @@ export function DistancePanel() {
         value={span} onChange={e => { mark([]); measure(e.target.value); }} />
     </div>
     <p>On the main preview, drag from the top of the object to its base, or enter its pixel height.</p>
+    {depth && <p className="terminal" role="status">Tap to sample relative depth · Higher means nearer.
+      {cue !== undefined && <span className="text-signal"> {cue.toFixed(3)} / 1</span>}</p>}
     <DrawingSurface label="Measure vertical span" commit={path => {
+      if (depth && dimensions) {
+        const a = path[0]!, b = path[path.length-1]!;
+        const x = Math.min(depth.width-1, Math.floor(b.x * depth.width / dimensions.width));
+        const y = Math.min(depth.height-1, Math.floor(b.y * depth.height / dimensions.height));
+        setCue(depth.normalizedDepth[y * depth.width + x]);
+        if (Math.hypot(b.x-a.x,b.y-a.y) < 3) return;
+      }
       mark(path);
       measure(String(Math.round(Math.abs(path[0]!.y - path[path.length - 1]!.y))));
     }} render={path => {

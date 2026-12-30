@@ -1,7 +1,7 @@
 import * as Comlink from 'comlink';
 import { runAiDetection } from '../core/ai/aiImageDetector';
 import { runDepthEstimation } from '../core/ai/depthEstimator';
-import { runPiiScan } from '../core/ai/piiDetector';
+import { runPiiScan, piiBoxesToRedactionStrokes } from '../core/ai/piiDetector';
 import {
   clearModelCache, disposeAllPipelines, getCacheStatus, getCapabilities,
   type ImageInput, type Progress,
@@ -26,6 +26,7 @@ function inference<O, R>(run: (input: ImageInput, options: O, emit?: Progress) =
 }
 
 const api = {
+  piiBoxesToRedactionStrokes,
   getCapabilities,
   getCacheStatus: (...args: Parameters<typeof getCacheStatus>) => enqueue(() => getCacheStatus(...args)),
   clearModelCache: (...args: Parameters<typeof clearModelCache>) => enqueue(() => clearModelCache(...args)),

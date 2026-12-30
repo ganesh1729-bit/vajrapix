@@ -1,3 +1,10 @@
+import { useEffect, useState } from 'react';
+import { useAiStore } from '../../store/useAiStore';
+import { aiAppendix } from '../../store/inspection';
+import { imageEngine } from '../../workers/workerClient';
+import type { ProvenanceGraphReport } from '../../types/v3';
+import { AiDetection } from './AiDetection';
+import { EvidenceGraph } from './EvidenceGraph';
 import { Download } from 'lucide-react';
 import { ActionButton } from '../../components/common/ActionButton';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
@@ -9,7 +16,11 @@ import { MetadataTable } from './MetadataTable';
 import { RiskSummaryCard } from './RiskSummaryCard';
 
 export function InspectorView() {
-  const report = useWorkspaceStore(s => s.inspectResult);
+  const original = useWorkspaceStore(s => s.inspectResult);
+  const ai = useAiStore(s => s.aiDetectionResult);
+  const mode = useAiStore(s => s.inspectorMode);
+  const report = original?.summary && ai ? { ...original, summary: { ...original.summary,
+    paragraphs: [...original.summary.paragraphs, aiAppendix(ai)] } } : original;
   const source = useWorkspaceStore(s => s.originalBuffer);
   const setActiveTab = useWorkspaceStore(s => s.setActiveTab);
   const toast = useWorkspaceStore(s => s.showToast);
@@ -35,6 +46,16 @@ export function InspectorView() {
 
   return (
     <>
+      <div className="grid w-full grid-cols-[0.9fr_1.1fr_1.1fr] gap-1" role="group" aria-label="Inspector mode">
+        {(['Overview', 'AI Detection', 'Graph & Map'] as const).map(label => <button key={label} type="button"
+          aria-pressed={mode === label} onClick={() => useAiStore.setState({ inspectorMode: label })}
+          className={'min-h-11 min-w-0 cursor-pointer rounded-full border px-1 text-[11px] font-semibold sm:text-sm ' +
+            (mode === label ? 'border-border-ink bg-accent text-accent-ink' : label === 'AI Detection' ?
+              'border-accent bg-accent-soft font-bold text-ink-primary' : 'border-border-subtle bg-surface-1 hover:bg-surface-2')}>
+          {label === 'AI Detection' && <span aria-hidden="true" className="mr-1 hidden sm:inline">✦</span>}{label}
+        </button>)}
+      </div>
+      {mode === 'Graph & Map' ? <GraphPanel /> : mode === 'AI Detection' ? <AiDetection result={ai} /> : <>
       <RiskSummaryCard report={report} onStripClick={() => setActiveTab('sanitizer')} />
       {report.metadata.thumbnail && <LeakedThumbnailBox thumbnail={report.metadata.thumbnail} ratio={report.stats && report.stats.width / report.stats.height} />}
       {optics.length > 0 && <section className="terminal space-y-2">
@@ -54,6 +75,25 @@ export function InspectorView() {
         }}>Copy JSON</ActionButton>
         <p className="text-xs text-ink-secondary">The report includes the filename and sensitive metadata.</p>
       </div>
+      </>}
     </>
   );
+}
+
+function GraphPanel() {
+  const source = useWorkspaceStore(s => s.originalBuffer);
+  const report = useWorkspaceStore(s => s.inspectResult);
+  const ai = useAiStore(s => s.aiDetectionResult);
+  const [result, show] = useState<ProvenanceGraphReport | string>();
+  useEffect(() => {
+    if (!source || !report) return;
+    let active = true;
+    show(undefined);
+    void imageEngine.buildProvenanceGraph(source, report, ai).then(
+      data => { if (active) show(data); },
+      () => { if (active) show('Unable to reconstruct this file. Reopen Graph & Map to retry.'); });
+    return () => { active = false; };
+  }, [source, report, ai]);
+  if (!result || typeof result === 'string') return <p role="status">{result || 'Tracing file evidence…'}</p>;
+  return <EvidenceGraph report={result} />;
 }

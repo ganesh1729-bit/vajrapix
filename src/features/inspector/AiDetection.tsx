@@ -1,3 +1,4 @@
+import { GuideButton } from '../../components/common/VisualGuide';
 import { useEvidence } from '../../components/layout/caseState';
 import { Credentials } from './Credentials';
 import { useAiStore, chosen, MODEL_PRESETS, cacheKey } from '../../store/useAiStore';
@@ -59,6 +60,7 @@ export function AiDetection({ result }: { result?: AiDetectionResult }) {
   return <PanelCard className="space-y-4 text-sm [overflow-wrap:anywhere]">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-base font-bold">AI Detection</h2>
+      <GuideButton ai />
       <ModelTrigger label="AI Models" />
     </div>
     {result && <div aria-live="polite">

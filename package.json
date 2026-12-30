@@ -11,7 +11,8 @@
     "test:browser": "node --experimental-strip-types tests/browser.ts",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "record-demos": "node scripts/record-demos.mjs"
   },
   "dependencies": {
     "@contentauth/c2pa-web": "^0.17.5",

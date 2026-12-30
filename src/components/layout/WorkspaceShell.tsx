@@ -5,9 +5,11 @@ import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { tool } from '../../config/tools';
 import { SampleButton } from '../common/SampleButton';
 import { Dropzone } from '../common/Dropzone';
-import { EmptyState } from '../common/EmptyState';
+import { PhotoButton } from '../common/PhotoButton';
 import { InlineErrorBanner } from '../common/ToastBanner';
 
+const Home = lazy(() => import('../../features/home/Home'));
+const GuideButton = lazy(() => import('../common/VisualGuide').then(m => ({ default: m.GuideButton })));
 const CanvasViewport = lazy(() => import('../common/CanvasViewport').then(m => ({ default: m.CanvasViewport })));
 
 export function WorkspaceShell({ children }: { children: ReactNode }) {
@@ -26,7 +28,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
     <InlineErrorBanner />
     {name && <button className="w-full truncate rounded-table bg-accent-soft p-3 text-sm font-bold"
       onClick={() => navigate(preview ? tab : 'vault')}>Resume {name} →</button>}
-    <EmptyState />
+    <Home />
   </main>;
 
   return <main className="flex w-full min-w-0 flex-1 flex-col gap-3 px-5 py-5 lg:px-8">
@@ -36,7 +38,8 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
       <h2 className="text-2xl font-bold">{entry.label}</h2>
       <p className="text-sm text-ink-secondary">{entry.shortDescription}. Drop an image here or paste from your clipboard.</p>
       <Dropzone className="inline-flex bg-surface-1">Choose image</Dropzone>
-      <SampleButton />
+      {page === 'inspector' || page === 'forensics' ? <PhotoButton id={page}/> : <SampleButton />}
+      {(page === 'ai' || page === 'forensics') && <GuideButton ai={page === 'ai'} />}
     </section> : <div className="flex min-w-0 flex-col items-start gap-4 lg:flex-row">
       <div data-layers={layers} className="w-full min-w-0 lg:sticky lg:top-4 xl:top-20 lg:flex-1">
         {canCompare && page!=='forensics' && <button type="button"

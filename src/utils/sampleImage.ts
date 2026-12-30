@@ -54,7 +54,7 @@ function buildTextChunk(keyword: string, text: string): Uint8Array {
   return chunk;
 }
 
-function injectTextChunks(pngBytes: Uint8Array, entries: ReadonlyArray<readonly [string, string]>): ArrayBuffer {
+export function injectTextChunks(pngBytes: Uint8Array, entries: ReadonlyArray<readonly [string, string]>): ArrayBuffer {
   if (pngBytes.length < 33) return pngBytes.slice().buffer;
   for (let i = 0; i < PNG_SIG.length; i++) {
     if (pngBytes[i] !== PNG_SIG[i]) return pngBytes.slice().buffer;

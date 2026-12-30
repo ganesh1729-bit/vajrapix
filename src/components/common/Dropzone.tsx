@@ -139,7 +139,7 @@ export function GlobalDropOverlay() {
 }
 
 /**
- * Reusable click-to-browse dropzone box (used in EmptyState and anywhere a file picker trigger fits).
+ * Reusable click-to-browse trigger for the homepage and tools.
  */
 export function Dropzone({ className = '', children, triggerRef }: DropzoneProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);

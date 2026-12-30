@@ -50,8 +50,8 @@ function verifyCloudflareAssets(): Plugin {
           }
         }
         const serviceWorker = await readFile(join(outDir, 'sw.js'), 'utf8');
-        if (/\burl\s*:\s*['"][^'"]*(?:ort-wasm|onnx|tesseract|c2pa)[^'"]*['"]/.test(serviceWorker)) {
-          this.error('sw.js must exclude ONNX, C2PA and Tesseract runtimes from its precache.');
+        if (/\burl\s*:\s*['"][^'"]*(?:(?:ort-wasm|onnx|tesseract|c2pa)[^'"]*|\.(?:mp4|webm))['"]/i.test(serviceWorker)) {
+          this.error('sw.js must exclude inference runtimes and videos from its precache.');
         }
       },
     },
@@ -100,13 +100,13 @@ export default defineConfig({
       workbox: {
         navigateFallback: '/index.html',
         // Only cache large inference runtimes when the corresponding engine is used.
-        globIgnores: ['**/*ort-wasm*', '**/*onnx*', '**/*tesseract*', '**/*c2pa*'],
+        globIgnores: ['**/*ort-wasm*', '**/*onnx*', '**/*tesseract*', '**/*c2pa*', '**/*.{webm,mp4}', 'showcase/*.{jpg,png}'],
         runtimeCaching: [{
           urlPattern: /\/assets\/(?:tesseract-core-[\w.-]+\.js|c2pa[\w.-]+\.(?:wasm|js))$/,
           handler: 'CacheFirst',
           options: { cacheName: 'vajrapix-ai-runtimes', expiration: { maxEntries: 4 } },
         }],
-        globPatterns: ['**/*.{js,css,html,svg,png,wasm,woff,woff2,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,webp,wasm,woff,woff2,webmanifest}'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       },
     }),

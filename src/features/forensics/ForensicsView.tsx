@@ -1,3 +1,4 @@
+import { GuideButton } from '../../components/common/VisualGuide';
 import { useCompareRequest } from '../../components/layout/caseState';
 import { CaseExport } from '../../components/layout/CaseExport';
 import { CompareDiffPanel } from './CompareDiffPanel';
@@ -186,6 +187,7 @@ function Filters() {
 
   return (
     <div className="flex flex-col gap-4">
+      <GuideButton />
       <GuidedLab layer={layer} manual={hasApplied ? params.mode : 'Original'}
         select={next => { if (hasApplied) handleReset(); setLayer(next); }}
         tune={gain => handleManualChange({mode:'ela', quality:0.9, gain})}/>

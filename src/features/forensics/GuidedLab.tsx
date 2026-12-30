@@ -4,7 +4,7 @@ import type { Box } from '../../core/forensics/anomalyHotspots';
 import { PanelCard } from '../../components/common/PanelCard';
 import { ActionButton } from '../../components/common/ActionButton';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
-import { ForensicLoupe } from './ForensicLoupe';
+import { useForensicStage } from './ForensicStage';
 import { FieldGuide } from './FieldGuide';
 
 const titles={thumbnail:'EXIF preview',clone:'Clone Detector',noise:'Noise Residual',ela:'ELA',
@@ -60,7 +60,7 @@ interface Props {
 
 export function GuidedLab({layer,select,manual,tune}:Props){
   const {result,progress,error,rerun}=useScan();
-  const {previewUrl,processedUrl,setProcessedOutput,clearProcessedOutput}=useWorkspaceStore();
+  const {previewUrl,setProcessedOutput,clearProcessedOutput}=useWorkspaceStore();
   const [index,scrub]=useState(0);
   const [target,focus]=useState<Box>();
   const report=result?.report;
@@ -70,8 +70,9 @@ export function GuidedLab({layer,select,manual,tune}:Props){
   const blob=key?result?.images[key]:undefined;
   const current=ghost?.curve[index];
   const finding=report?.findings.find(f=>f.layer===layer);
-  const regions=layer==='ghost'?current?.regions??[]:finding?.regions??[];
-  const pairs=layer==='clone'?report?.pairs??[]:[];
+  const regions=layer==='ghost'?current?.regions:finding?.regions;
+  const pairs=layer==='clone'?report?.pairs:undefined;
+  useForensicStage(previewUrl,key,regions,pairs,layer?target:undefined);
   useEffect(()=>{
     if(!layer) return;
     if(!blob || !report){clearProcessedOutput();return;}
@@ -89,7 +90,6 @@ export function GuidedLab({layer,select,manual,tune}:Props){
       report?.findings.find(f=>f.layer===next)?.regions[0];
     focus(box && {...box});
   };
-  const url=layer && !blob?previewUrl:processedUrl??previewUrl;
   return <PanelCard className="min-w-0 space-y-3 text-sm">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="font-semibold">Top findings</h2>
@@ -138,11 +138,10 @@ export function GuidedLab({layer,select,manual,tune}:Props){
       </div>}
     </>}
     <h3 className="font-semibold">{layer?titles[layer]+(layer==='ghost' && current?' · Q'+current.quality:''):manual}</h3>
-    {url && <ForensicLoupe url={url} regions={regions} pairs={pairs} focus={layer?target:undefined}/>}
-    {regions.map((r,i)=><button key={r.id} className="block text-left text-xs hover:underline" onClick={()=>focus({...r})}>
+    {regions?.map((r,i)=><button key={r.id} className="block text-left text-xs hover:underline" onClick={()=>focus({...r})}>
       #{i+1} ({Math.round(r.x*report!.width)}, {Math.round(r.y*report!.height)}) · {r.explanation}
     </button>)}
-    {pairs.map((p,i)=><div className="flex flex-wrap gap-2 text-xs" key={i}>
+    {pairs?.map((p,i)=><div className="flex flex-wrap gap-2 text-xs" key={i}>
       <button onClick={()=>focus({...p.sourceBox})}>#{i+1}A ↗</button>
       <button onClick={()=>focus({...p.targetBox})}>#{i+1}B ↗</button>
       {p.matchCount} overlapping matches · {Math.round(p.confidence*100)}% support score

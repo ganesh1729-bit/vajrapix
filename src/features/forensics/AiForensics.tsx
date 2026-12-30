@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { FieldGuide } from './FieldGuide';
+import { useForensicStage } from './ForensicStage';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useAiStore } from '../../store/useAiStore';
 import { AiRun, ModelLabel } from '../../components/common/AiRun';
@@ -14,6 +15,8 @@ function Runtime({ result }: { result: AiDepthResult }) {
 }
 
 export function Depth({ send }: { send: () => void }) {
+  const preview = useWorkspaceStore(s => s.previewUrl);
+  useForensicStage(preview, 'depth');
   const { aiDepthResult: depth, depthBlob } = useAiStore();
   useEffect(() => {
     if (!depth || !depthBlob) return;

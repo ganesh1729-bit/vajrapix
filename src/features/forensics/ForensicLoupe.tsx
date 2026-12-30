@@ -1,119 +1,156 @@
-import { useEffect, useRef, useState } from 'react';
-import type { Box, Region } from '../../core/forensics/anomalyHotspots';
-import type { Pair } from '../../core/forensics/cloneDetector';
+import { useLayoutEffect, useRef, type RefObject } from 'react';
+import type { Box } from '../../core/forensics/anomalyHotspots';
 
 interface Props {
-  url:string;
-  regions:Region[];
-  pairs:Pair[];
-  focus?:Box;
+  stage: RefObject<HTMLDivElement | null>;
+  photo: RefObject<HTMLImageElement | null>;
+  output: RefObject<HTMLImageElement | null>;
+  power: number;
+  split: number;
+  opacity: number;
+  target?: Box;
 }
-const center=(b:Box)=>({x:b.x+b.w/2,y:b.y+b.h/2});
-const clamp=(v:number,max:number)=>Math.max(0,Math.min(max-1,Math.floor(v)));
-const colors=['#ffb300','#22d3ee','#f472b6','#a3e635','#c4b5fd'];
 
-export function ForensicLoupe({url,regions,pairs,focus}:Props){
-  const frame=useRef<HTMLDivElement>(null);
-  const img=useRef<HTMLImageElement>(null);
-  const lens=useRef<HTMLCanvasElement>(null);
-  const [size,resize]=useState({w:0,h:0});
-  const [width,setWidth]=useState(0);
-  const [zoom,setZoom]=useState(0);
-  const [overlay,show]=useState(true);
-  const [power,magnify]=useState(4);
-  const [locked,lock]=useState(false);
-  const [point,move]=useState({x:0,y:0});
-  const [rgb,read]=useState('');
-  const {w,h}=size;
-  const scale=zoom || Math.min(width/w,320/h) || 1;
-  useEffect(()=>{
-    const observer=new ResizeObserver(([entry])=>setWidth(entry!.contentRect.width));
-    observer.observe(frame.current!);
-    return ()=>observer.disconnect();
-  },[]);
-  useEffect(()=>{
-    if(!w || !h) return;
-    const {x,y}=focus?center(focus):{x:.5,y:.5};
-    move({x:clamp(x*w,w),y:clamp(y*h,h)});
-    lock(!!focus);
-    if(focus){show(true);magnify(p=>p||4);}
-  },[focus,w,h,url]);
-  useEffect(()=>{
-    if(!locked || !frame.current || !img.current) return;
-    const node=frame.current;
-    node.scrollLeft=point.x*scale-node.clientWidth/2;
-    node.scrollTop=point.y*scale-node.clientHeight/2;
-  },[locked,point,scale]);
-  useEffect(()=>{
-    const ctx=lens.current?.getContext('2d',{willReadFrequently:true});
-    const image=img.current;
-    if(!ctx || !image?.naturalWidth || !power) return;
-    ctx.imageSmoothingEnabled=false;
-    ctx.clearRect(0,0,112,112);
-    const extent=112/power;
-    ctx.drawImage(image,point.x+.5-extent/2,point.y+.5-extent/2,extent,extent,0,0,112,112);
-    const [r=0,g=0,b=0]=ctx.getImageData(56,56,1,1).data;
-    read('RGB '+[r,g,b].join(', ')+' · Y '+Math.round(.299*r+.587*g+.114*b));
-    ctx.strokeStyle='#fff';ctx.shadowColor='#000';ctx.shadowBlur=2;
-    ctx.strokeRect(55-power/2,55-power/2,power+2,power+2);
-  },[point,power,w,h,url]);
-  const boxes=pairs.length?pairs.flatMap(p=>[p.sourceBox,p.targetBox]):regions;
-  const sample=(clientX:number,clientY:number)=>{
-    const rect=img.current!.getBoundingClientRect();
-    move({x:clamp((clientX-rect.left)*w/rect.width,w),y:clamp((clientY-rect.top)*h/rect.height,h)});
-  };
-  return <div className="space-y-2 text-xs">
-    <div className="flex flex-wrap items-center gap-3">
-      <label><input type="checkbox" checked={overlay} onChange={()=>show(!overlay)}/> Regions Overlay</label>
-      <label>Magnifier Loupe <select className="bg-surface-2" value={power} onChange={e=>magnify(+e.target.value)}>
-        {[0,2,4,8].map(v=><option key={v} value={v}>{v?v+'×':'Off'}</option>)}
-      </select></label>
-      <select aria-label="Image zoom" className="bg-surface-2" value={zoom} onChange={e=>setZoom(+e.target.value)}>
-        <option value={0}>Fit</option><option value={1}>1:1</option><option value={2}>200%</option><option value={4}>400%</option>
-      </select>
-    </div>
-    <div className="relative overflow-hidden rounded-control bg-black">
-      <div ref={frame} className="max-h-80 overflow-auto" tabIndex={0} aria-label="Inspect image pixels"
-        onKeyDown={e=>{
-          const delta:Record<string,number[]>={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
-          const d=delta[e.key];
-          if(!d || !power) return;
-          e.preventDefault();lock(true);
-          move({x:clamp(point.x+d[0]!,w),y:clamp(point.y+d[1]!,h)});
-        }}>
-        <div className="relative mx-auto cursor-crosshair" style={{width:w?w*scale:'100%',height:h?h*scale:'auto'}}
-          onPointerMove={e=>{if(power && !locked && e.pointerType!=='touch') sample(e.clientX,e.clientY);}}
-          onClick={e=>{
-            if(!power) return;
-            frame.current?.focus({preventScroll:true});
-            sample(e.clientX,e.clientY);lock(!locked);
-          }}>
-          <img ref={img} alt="Active forensic layer" src={url} draggable={false}
-            className="block w-full max-w-none" style={{imageRendering:scale>=1?'pixelated':'auto'}}
-            onLoad={e=>resize({w:e.currentTarget.naturalWidth,h:e.currentTarget.naturalHeight})}/>
-          {overlay && <svg className="pointer-events-none absolute inset-0 h-full w-full">
-            {pairs.map(({sourceBox:a,targetBox:b},i)=><line key={i} stroke={colors[i]} strokeWidth={2}
-              x1={center(a).x*100+'%'} y1={center(a).y*100+'%'} x2={center(b).x*100+'%'} y2={center(b).y*100+'%'}/>)}
-            {boxes.map((b,i)=>{
-              const n=pairs.length?Math.floor(i/2):i;
-              return <g key={i}>
-                <rect x={b.x*100+'%'} y={b.y*100+'%'} width={b.w*100+'%'} height={b.h*100+'%'}
-                  fill="none" stroke={colors[n]} strokeWidth={focus?.x===b.x && focus?.y===b.y?3:1.5}/>
-                <text x={b.x*100+'%'} y={b.y*100+'%'} dy={12} fill={colors[n]} stroke="black"
-                  strokeWidth={3} paintOrder="stroke">{n+1}{pairs.length?(i%2?'B':'A'):''}</text>
-              </g>;
-            })}
-          </svg>}
-          {!!power && <span className="pointer-events-none absolute size-3 -translate-1/2 rounded-full border border-white ring-1 ring-black"
-            style={{left:(point.x+.5)*scale,top:(point.y+.5)*scale}}/>}
-        </div>
-      </div>
-      {!!power && <canvas ref={lens} width={112} height={112}
-        className={'pointer-events-none absolute top-1 max-h-[45%] w-auto rounded-full border border-white bg-black '+(point.x<w/2?'right-1':'left-1')}/>}
-    </div>
-    {!!power && <div className="space-y-1">
-      <p className="font-mono">({point.x}, {point.y}) · {rgb} · {w} × {h}</p>
-      <p className="text-ink-secondary">{locked?'Locked · Tap to unlock':'Hover to inspect · Tap to lock'} · Arrow keys move one layer pixel.</p>
-    </div>}
-  </div>;
+export interface LensControls {
+  track: (x: number, y: number) => void;
+  toggle: (x: number, y: number) => void;
+  nudge: (key: string) => boolean;
+}
+
+const clamp = (x: number, limit: number) => Math.max(0, Math.min(x, limit));
+const arrows: Record<string, [number, number]> = {
+  ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
+};
+
+// Return the actual painted area, including letterboxing during FFT comparison.
+function bounds(image: HTMLImageElement) {
+  const rect = image.getBoundingClientRect();
+  if (image.style.objectFit === 'fill') return rect;
+  const scale = Math.min(rect.width / image.naturalWidth, rect.height / image.naturalHeight);
+  const width = image.naturalWidth * scale, height = image.naturalHeight * scale;
+  return { left: rect.left + (rect.width - width) / 2, top: rect.top + (rect.height - height) / 2, width, height };
+}
+
+export function ForensicLoupe({ controls, ...props }: Props & { controls: RefObject<LensControls | null> }) {
+  const lens = useRef<HTMLCanvasElement>(null);
+  const hud = useRef<HTMLSpanElement>(null);
+  const latest = useRef(props);
+  const redraw = useRef<() => void>(() => {});
+  const point = useRef({ u: .5, v: .5, locked: false });
+  const { stage, photo, output, target } = props;
+
+  useLayoutEffect(() => {
+    latest.current = props;
+    redraw.current();
+  });
+  useLayoutEffect(() => {
+    if (target) {
+      Object.assign(point.current, { u: target.x + target.w / 2, v: target.y + target.h / 2, locked: true });
+      stage.current?.focus({ preventScroll: true });
+    } else point.current.locked = false;
+    redraw.current();
+  }, [target, stage]);
+
+  useLayoutEffect(() => {
+    const canvas = lens.current, node = stage.current, readout = hud.current;
+    const ctx = canvas?.getContext('2d', { willReadFrequently: true });
+    if (!canvas || !node || !ctx || !readout) return;
+    const cursor = point.current;
+    let pending: { x: number; y: number } | undefined;
+    let frame = 0;
+    const source = () => {
+      const { opacity, split } = latest.current;
+      return output.current && opacity && (split === 100 || cursor.u * 100 < split)
+        ? output.current : photo.current;
+    };
+
+    function paint() {
+      frame = 0;
+      const { power } = latest.current;
+      const stageBox = node!.getBoundingClientRect();
+      const active = latest.current.opacity ? output.current ?? photo.current : photo.current;
+      if (!active?.naturalWidth) { canvas!.hidden = true; return; }
+      const rect = bounds(active);
+      if (!rect.width || !rect.height) return;
+      if (pending) {
+        cursor.u = clamp((pending.x - rect.left) / rect.width, 1);
+        cursor.v = clamp((pending.y - rect.top) / rect.height, 1);
+        pending = undefined;
+      }
+      const image = source();
+      if (!image?.naturalWidth) { canvas!.hidden = true; return; }
+      const w = image.naturalWidth, h = image.naturalHeight;
+      const x = clamp(Math.floor(cursor.u * w), w - 1);
+      const y = clamp(Math.floor(cursor.v * h), h - 1);
+      const cx = rect.left - stageBox.left + cursor.u * rect.width;
+      const cy = rect.top - stageBox.top + cursor.v * rect.height;
+      canvas!.hidden = cx < 0 || cy < 0 || cx > stageBox.width || cy > stageBox.height;
+      const diameter = Math.min(window.innerWidth < 640 ? 160 : 216, stageBox.width, stageBox.height);
+      if (diameter < 1) return;
+      const left = clamp(cx - diameter / 2, stageBox.width - diameter);
+      const top = clamp(cy - diameter / 2, stageBox.height - diameter);
+      if (canvas!.width !== Math.floor(diameter)) canvas!.width = canvas!.height = Math.floor(diameter);
+      canvas!.style.transform = 'translate3d(' + left + 'px,' + top + 'px,0)';
+
+      // Only copy the visible native crop. No full-photo canvas allocation or CSS resampling.
+      const size = canvas!.width, mid = size / 2, extent = size / power;
+      ctx!.imageSmoothingEnabled = false;
+      ctx!.clearRect(0, 0, size, size);
+      ctx!.drawImage(image, x + .5 - extent / 2, y + .5 - extent / 2, extent, extent, 0, 0, size, size);
+      const [r = 0, g = 0, b = 0] = ctx!.getImageData(Math.floor(mid), Math.floor(mid), 1, 1).data;
+      const luma = Math.round(.299 * r + .587 * g + .114 * b);
+      ctx!.strokeStyle = '#000b';
+      ctx!.lineWidth = 3;
+      ctx!.strokeRect(mid - power / 2, mid - power / 2, power, power);
+      ctx!.strokeStyle = '#fff';
+      ctx!.lineWidth = 1;
+      ctx!.strokeRect(mid - power / 2, mid - power / 2, power, power);
+      const label = image === photo.current ? 'Original' : 'Layer';
+      readout!.textContent = (cursor.locked ? 'Locked' : 'Live') + ' · ' + label + ' (' + x + ', ' + y +
+        ')  RGB ' + [r, g, b].join(',') + ' · Y ' + luma;
+    }
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(paint); };
+    redraw.current = schedule;
+    controls.current = {
+      track(x, y) {
+        if (cursor.locked) return;
+        pending = { x, y };
+        schedule();
+      },
+      toggle(x, y) {
+        cursor.locked = !cursor.locked;
+        pending = { x, y };
+        schedule();
+      },
+      nudge(key) {
+        const dir = arrows[key], image = source();
+        if (!dir || !image?.naturalWidth) return false;
+        const w = image.naturalWidth, h = image.naturalHeight;
+        pending = undefined;
+        cursor.locked = true;
+        cursor.u = (clamp(Math.min(w - 1, Math.floor(cursor.u * w)) + dir[0], w - 1) + .5) / w;
+        cursor.v = (clamp(Math.min(h - 1, Math.floor(cursor.v * h)) + dir[1], h - 1) + .5) / h;
+        schedule();
+        return true;
+      },
+    };
+    const observer = new ResizeObserver(schedule);
+    observer.observe(node);
+    node.addEventListener('load', schedule, true);
+    schedule();
+    return () => {
+      observer.disconnect();
+      node.removeEventListener('load', schedule, true);
+      cancelAnimationFrame(frame);
+      controls.current = null;
+      redraw.current = () => {};
+    };
+  }, [controls, stage, photo, output]);
+
+  return <>
+    <canvas ref={lens} width={216} height={216} aria-hidden="true"
+      className="pointer-events-none absolute left-0 top-0 z-10 max-w-none rounded-full bg-surface-canvas shadow-xl ring-2 ring-white/80 outline outline-4 outline-black/45"
+      style={{ imageRendering: 'pixelated', willChange: 'transform' }} />
+    <span ref={hud} className="pointer-events-none absolute bottom-2 left-1/2 z-20 w-[min(100%,24rem)] -translate-x-1/2 rounded-full bg-black/85 px-1 py-1 text-center font-mono text-[10px] text-white tabular-nums sm:text-[11px]" />
+  </>;
 }

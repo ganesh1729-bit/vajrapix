@@ -1,7 +1,6 @@
-// Replace these examples before publishing.
 export const site = {
-  creator: 'Your Name',
-  email: 'hello@example.com',
-  github: 'https://github.com/your-username/vajrapix',
-  social: 'your_handle',
+  creator: 'Vinayak Jindal',
+  email: 'ganeshjindal1729@gmail.com',
+  github: 'https://github.com/ganesh1729-bit/vajrapix',
+  social: 'GaneshKagarwal',
 };

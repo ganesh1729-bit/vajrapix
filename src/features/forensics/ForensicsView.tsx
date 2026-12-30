@@ -1,4 +1,3 @@
-import { useAiStore } from '../../store/useAiStore';
 import { Depth } from './AiForensics';
 import { DistancePanel } from './DistancePanel';
 import { SharePhoto } from '../../components/common/SharePhoto';
@@ -19,15 +18,14 @@ import { ForensicPresets, type ForensicPreset } from './ForensicPresets';
 
 export function ForensicsView() {
   const [tab, toggle] = useState(0);
-  const { isLoading, clearProcessedOutput } = useWorkspaceStore();
+  const { isLoading, clearProcessedOutput, navigate } = useWorkspaceStore();
   return <div className="space-y-3">
     <div className="flex gap-2 overflow-x-auto pb-1">
       {['Filters','Distance Estimator','AI Detection ↗','AI Depth'].map((label,i) => <ActionButton key={label} size="sm" className="shrink-0 whitespace-nowrap" disabled={isLoading}
         variant={tab === i ? 'primary' : 'secondary'}
         onClick={() => {
           if (i === 2) {
-            useAiStore.setState({ inspectorMode: 'AI Detection' });
-            useWorkspaceStore.getState().setActiveTab('inspector');
+            navigate('ai');
           } else if (tab !== i) { clearProcessedOutput(); toggle(i); }
         }}>{label}</ActionButton>)}
     </div>

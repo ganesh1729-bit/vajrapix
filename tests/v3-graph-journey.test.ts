@@ -9,6 +9,7 @@ import { parseImageMetadata } from '../src/core/metadata/exifParser';
 import { buildEvidence } from '../src/core/metadata/evidence';
 import { scorePrivacyRisk } from '../src/core/metadata/riskScorer';
 import type { InspectResult } from '../src/types/metadata';
+import { buildLeakyPngWithText } from './fixtures/syntheticImages';
 
 const encode = (value: string) => [...new TextEncoder().encode(value)];
 const size = (n: number) => [n >>> 24, n >>> 16 & 255, n >>> 8 & 255, n & 255];
@@ -25,6 +26,14 @@ async function inspect(bytes: Uint8Array<ArrayBuffer>, filename = 'image.jpg'): 
       histogram: { r: [], g: [], b: [] } },
   };
 }
+
+it('counts PNG text visible in Inspector even without raw EXIF tags', async () => {
+  const bytes = Uint8Array.from(buildLeakyPngWithText('Comment', 'John Doe'));
+  const report = await inspect(bytes, 'comment.png');
+  expect(report.metadata.entries.map(entry => entry.value)).toContain('Comment: John Doe');
+  const graph = buildProvenanceGraph(bytes, report);
+  expect(graph.nodes.find(node => node.kind === 'metadata')?.details).toEqual(['1 parsed field']);
+});
 
 // Big-endian TIFF with IFD0, ExifIFD and GPSIFD in a JPEG APP1 segment.
 function camera() {

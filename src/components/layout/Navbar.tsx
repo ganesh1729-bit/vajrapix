@@ -8,6 +8,12 @@ import { CommandPalette, Modal } from './CommandPalette';
 
 const utility = 'flex size-9 items-center justify-center rounded-table hover:bg-surface-2';
 
+export function paletteShortcut(event: Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' | 'key' | 'preventDefault'>) {
+  if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'k') return false;
+  event.preventDefault();
+  return useWorkspaceStore.getState().batch.length === 0;
+}
+
 export function Navbar({ children }: { children: ReactNode }) {
   const page = useWorkspaceStore(s => s.page);
   const navigate = useWorkspaceStore(s => s.navigate);
@@ -22,10 +28,7 @@ export function Navbar({ children }: { children: ReactNode }) {
   const go = (id: PageId) => { close(); navigate(id); };
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault();
-        open(value => value === 'search' ? null : 'search');
-      }
+      if (paletteShortcut(event)) open(value => value === 'search' ? null : 'search');
     }
     const desktop = matchMedia('(min-width: 1024px)');
     const resize = () => open(value => value === 'menu' ? null : value);
@@ -85,7 +88,7 @@ export function Navbar({ children }: { children: ReactNode }) {
       {sidebar(false)}
     </div>
     <div className="flex min-w-0 flex-1 flex-col">
-      <header className="xl:sticky xl:top-0 z-30 flex min-h-15 flex-wrap items-center gap-2 border-b border-border-subtle bg-surface-0 px-3 py-2 lg:px-6">
+      <header className="xl:sticky xl:top-0 z-30 flex min-h-15 flex-wrap items-center gap-2 border-b border-border-subtle bg-surface-0 px-5 py-2 lg:px-8">
         <button aria-label="Open menu" className={utility + ' lg:hidden'} onClick={() => open('menu')}><Menu size={20} /></button>
         <h1 className="mr-auto text-sm font-bold">
           {(page === 'ai' || page === 'graph') && <span className="hidden font-medium text-ink-muted xl:inline">Inspector / </span>}

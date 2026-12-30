@@ -9,7 +9,9 @@ export function ImageTray({ children, zoomed }: { children: ReactNode; zoomed: b
   const select = useWorkspaceStore(s => s.selectImage);
   const cycle = useWorkspaceStore(s => s.cycleLayer);
   const remove = useWorkspaceStore(s => s.removeCurrentLayer);
-  const [expanded, toggle] = useState(true);
+  const enabled = useWorkspaceStore(s => s.layers);
+  const [open, toggle] = useState(true);
+  const expanded = enabled && open;
   const deck = useRef<HTMLDivElement>(null);
   const count = history.length + 1;
   const layers = visibleLayers(history, index, expanded);
@@ -46,9 +48,9 @@ export function ImageTray({ children, zoomed }: { children: ReactNode; zoomed: b
       <button className="grid size-11 place-items-center hover:text-accent" aria-label="Next image" onClick={() => void cycle(1)}>
         <ChevronDown size={17} />
       </button>
-      <button className="min-h-11 px-2 hover:text-accent" aria-expanded={expanded} onClick={() => toggle(!expanded)}>
+      {enabled && <button className="min-h-11 px-2 hover:text-accent" aria-expanded={expanded} onClick={() => toggle(!expanded)}>
         {expanded ? 'Hide layers' : 'Show layers (' + count + ')'}
-      </button>
+      </button>}
       <button className="grid size-11 place-items-center hover:text-danger" aria-label="Remove current image"
         onClick={() => void remove()}><X size={15} /></button>
     </div>}

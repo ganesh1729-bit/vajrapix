@@ -88,9 +88,9 @@ export function buildProvenanceGraph(
     jpeg?.quality ? 'Estimated quality ' + jpeg.quality : '',
   ]);
   if (jpeg?.quality) connect('encoding', 'Estimated quality', true);
-  const count = Object.keys(metadata.rawTags).length;
+  const count = metadata.totalTagCount;
   const limited = risk.findings.some(f => f.id === 'limited');
-  add('metadata', 'Metadata Surface', [count ? count + ' parsed fields' : 'No metadata fields detected',
+  add('metadata', 'Metadata Surface', [count ? count + (count === 1 ? ' parsed field' : ' parsed fields') : 'No metadata fields detected',
     limited ? 'Limited inspection for this format' : '']);
   const findings = risk.findings.filter(f => f.id !== 'limited');
   add('leak', 'Privacy Risk', [

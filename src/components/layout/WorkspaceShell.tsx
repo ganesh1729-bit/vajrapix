@@ -24,7 +24,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
     <EmptyState />
   </main>;
 
-  return <main className="flex w-full min-w-0 flex-1 flex-col gap-3 px-4 py-5 lg:px-6">
+  return <main className="flex w-full min-w-0 flex-1 flex-col gap-3 px-5 py-5 lg:px-8">
     <InlineErrorBanner />
     {!preview ? <section className="specimen m-auto flex min-h-80 w-full max-w-2xl flex-col items-center justify-center gap-4 rounded-panel border border-dashed border-border-subtle p-6 text-center">
       <entry.icon className={entry.color} size={32} />

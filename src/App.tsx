@@ -10,7 +10,7 @@ import { AlertTriangle, RotateCcw } from 'lucide-react';
 import { ActionButton } from './components/common/ActionButton';
 import { GlobalDropOverlay } from './components/common/Dropzone';
 import { PanelCard } from './components/common/PanelCard';
-import { ToastBanner } from './components/common/ToastBanner';
+import { InlineErrorBanner, ToastBanner } from './components/common/ToastBanner';
 import { Navbar } from './components/layout/Navbar';
 import { WorkspaceShell } from './components/layout/WorkspaceShell';
 import { ConvertView } from './features/convert/ConvertView';
@@ -114,7 +114,7 @@ export function App() {
   // Global keyboard shortcuts: 1–6 switch tabs, Esc dismisses errors
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || useWorkspaceStore.getState().batch.length) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -145,10 +145,12 @@ export function App() {
     <AppErrorBoundary>
       <div className="flex min-h-screen bg-surface-0 text-ink-primary">
         <Navbar>
-          {page === 'privacy' ? <PrivacyView /> :
-          page === 'settings' ? <SettingsView /> :
-          page === 'contact' ? <ContactView /> :
-          vaultOnly ? (
+          {page === 'privacy' || page === 'settings' || page === 'contact' ? (
+            <main className="info-page w-full space-y-6 px-5 py-6 text-sm lg:px-8">
+              <InlineErrorBanner />
+              {page === 'privacy' ? <PrivacyView /> : page === 'settings' ? <SettingsView /> : <ContactView />}
+            </main>
+          ) : vaultOnly ? (
             <main className="mx-auto w-full max-w-xl px-4 py-8">
               <VaultView key={revision} />
             </main>

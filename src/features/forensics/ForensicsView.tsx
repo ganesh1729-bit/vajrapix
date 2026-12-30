@@ -1,4 +1,6 @@
 import { Depth } from './AiForensics';
+import { GuidedLab } from './GuidedLab';
+import type { Layer } from '../../core/forensics/triage';
 import { DistancePanel } from './DistancePanel';
 import { SharePhoto } from '../../components/common/SharePhoto';
 import { Download, RotateCcw, ScanEye, Loader2 } from 'lucide-react';
@@ -18,7 +20,7 @@ import { ForensicPresets, type ForensicPreset } from './ForensicPresets';
 
 export function ForensicsView() {
   const [tab, toggle] = useState(0);
-  const { isLoading, clearProcessedOutput, navigate } = useWorkspaceStore();
+  const { isLoading, clearProcessedOutput, navigate, previewUrl, revision } = useWorkspaceStore();
   return <div className="space-y-3">
     <div className="flex gap-2 overflow-x-auto pb-1">
       {['Filters','Distance Estimator','AI Detection ↗','AI Depth'].map((label,i) => <ActionButton key={label} size="sm" className="shrink-0 whitespace-nowrap" disabled={isLoading}
@@ -29,11 +31,12 @@ export function ForensicsView() {
           } else if (tab !== i) { clearProcessedOutput(); toggle(i); }
         }}>{label}</ActionButton>)}
     </div>
-    {tab === 0 ? <Filters /> : tab === 1 ? <DistancePanel /> : <Depth send={() => toggle(1)} />}
+    {tab === 0 ? <Filters key={previewUrl + ':' + revision} /> : tab === 1 ? <DistancePanel /> : <Depth send={() => toggle(1)} />}
   </div>;
 }
 
 function Filters() {
+  const [layer, setLayer] = useState<Layer | null>(null);
   const name = useWorkspaceStore((s) => s.name);
   const ensureRawPixels = useWorkspaceStore((s) => s.ensureRawPixels);
   const setProcessedOutput = useWorkspaceStore((s) => s.setProcessedOutput);
@@ -94,6 +97,7 @@ function Filters() {
   };
 
   const schedule = (next: ForensicParams, delay = 0) => {
+    setLayer(null);
     invalidate();
     setParams(next);
     setHasApplied(true);
@@ -148,10 +152,6 @@ function Filters() {
     }, delay);
   };
 
-  useEffect(() => {
-    schedule(params, 120);
-  }, []);
-
   const handleSelectPreset = (preset: ForensicPreset) => {
     setActivePresetId(preset.id);
     schedule(preset.params);
@@ -163,11 +163,12 @@ function Filters() {
   };
 
   const handleReset = () => {
+    setLayer(null);
     invalidate();
     setHasApplied(false);
     setActivePresetId(null);
     setRunning(false);
-    setLoading(false);
+    if (running) setLoading(false);
     clearProcessedOutput();
   };
 
@@ -180,6 +181,9 @@ function Filters() {
 
   return (
     <div className="flex flex-col gap-4">
+      <GuidedLab layer={layer} manual={hasApplied ? params.mode : 'Original'}
+        select={next => { if (hasApplied) handleReset(); setLayer(next); }}
+        tune={gain => handleManualChange({mode:'ela', quality:0.9, gain})}/>
       <PanelCard padding="md" className="flex flex-col gap-4">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2.5">
@@ -206,6 +210,9 @@ function Filters() {
         <ForensicPresets activePresetId={activePresetId} onSelect={handleSelectPreset} />
 
         <FilterControls params={params} onChange={handleManualChange} />
+        {(!hasApplied || layer) && <ActionButton size="sm" onClick={() => schedule(params)}>
+          Apply {params.mode.toUpperCase()}
+        </ActionButton>}
 
         {running && (
           <div className="flex items-center gap-2 text-sm" role="status">
@@ -224,7 +231,7 @@ function Filters() {
             variant="secondary"
             size="sm"
             className="flex-1"
-            disabled={!hasApplied}
+            disabled={!hasApplied && !layer}
             icon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
             onClick={handleReset}
           >

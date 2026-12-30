@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { FieldGuide } from './FieldGuide';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useAiStore } from '../../store/useAiStore';
 import { AiRun, ModelLabel } from '../../components/common/AiRun';
@@ -30,6 +31,7 @@ export function Depth({ send }: { send: () => void }) {
     <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">AI Depth Map</h2>
       <ModelTrigger label="Switch Model" /></div>
     <ModelLabel task="depth" />
+    <FieldGuide mode="depth" />
     <p>Estimate relative depth. Brighter regions usually appear closer. The colors do not measure metres.</p>
     <AiRun task="depth" />
     {depth && <>

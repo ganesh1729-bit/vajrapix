@@ -1,0 +1,181 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { env } from '@huggingface/transformers';
+import { evaluateDetection, runAiDetection } from '../src/core/ai/aiImageDetector';
+import { normalizeDepth, runDepthEstimation, sampleRelativeDepth } from '../src/core/ai/depthEstimator';
+import { extractPii, piiBoxesToRedactionStrokes, runPiiScan } from '../src/core/ai/piiDetector';
+import {
+  clearModelCache, disposeAllPipelines, getCacheStatus, getCapabilities, resolveModel,
+} from '../src/core/ai/runtime';
+import { redactPixels } from '../src/core/redaction/redactPixels';
+import { aiEngine } from '../src/workers/aiWorkerClient';
+
+const mocks = vi.hoisted(() => ({
+  dispose: vi.fn(), pipeline: vi.fn(), recognize: vi.fn(), terminate: vi.fn(),
+  cached: vi.fn(), clear: vi.fn(),
+}));
+
+vi.mock('@huggingface/transformers', () => ({
+  env: {}, LogLevel: { WARNING: 2 },
+  ModelRegistry: { is_pipeline_cached: mocks.cached, clear_pipeline_cache: mocks.clear },
+  RawImage: class {
+    static fromBlob() { return new this(new Uint8ClampedArray(4), 1, 1); }
+    constructor(public data: Uint8ClampedArray, public width: number, public height: number) {}
+    toBlob() { return new Blob(); }
+  },
+  pipeline: mocks.pipeline,
+}));
+vi.mock('tesseract.js', () => ({
+  createWorker: async () => ({ recognize: mocks.recognize, terminate: mocks.terminate }),
+}));
+
+beforeEach(() => {
+  mocks.cached.mockResolvedValue(true);
+  mocks.clear.mockResolvedValue({ filesDeleted: 2, filesCached: 2 });
+  mocks.pipeline.mockImplementation(async (task, _model, options) => {
+    options.progress_callback({ status: 'progress_total', progress: 50, loaded: 10, total: 20 });
+    return Object.assign(async () => {
+      if (task === 'depth-estimation') return { predicted_depth: { data: [-2, 0, 2, 6] } };
+      if (task === 'object-detection') return [
+        { label: 'person', score: 0.9, box: { xmin: -1, ymin: 1, xmax: 5, ymax: 4 } },
+        { label: 'car', score: 1 },
+      ];
+      return [{ label: 'AI generated', score: 0.4 }, { label: 'REAL', score: 0.6 }];
+    }, { dispose: mocks.dispose });
+  });
+});
+
+const pixels = { width: 2, height: 2, data: new Uint8ClampedArray(16).fill(255) };
+const options = { backend: 'wasm' as const };
+afterEach(async () => {
+  await disposeAllPipelines();
+  vi.unstubAllGlobals();
+});
+
+it('resolves the MIT default, backend-specific SMOGY and validated custom models', async () => {
+  expect((await resolveModel('ai-detect', options)).model).toMatchObject({
+    id: 'distilled-vit', license: 'MIT', modelId: 'onnx-community/ai-image-detect-distilled-ONNX',
+  });
+  const preferences = { selectedPresetIds: { 'ai-detect': 'smogy-swin' }, customOverrides: {} };
+  expect((await resolveModel('ai-detect', { ...options, preferences })).model)
+    .toMatchObject({ id: 'smogy-swin', dtype: 'q8', approxSizeMb: 93 });
+  const custom = (modelId: string) => resolveModel('ai-detect', { ...options, preferences: {
+    ...preferences, customOverrides: { 'ai-detect': { task: 'ai-detect', modelId } },
+  } });
+  expect((await custom('owner/custom')).model.modelId).toBe('owner/custom');
+  await expect(custom('../untrusted')).rejects.toThrow(/owner/);
+});
+
+it('requires shader-f16 and survives an adapter rejection', async () => {
+  const requestAdapter = vi.fn().mockRejectedValueOnce(new Error())
+    .mockResolvedValueOnce({ features: new Set() })
+    .mockResolvedValueOnce({ features: new Set(['shader-f16']) });
+  vi.stubGlobal('navigator', { gpu: { requestAdapter } });
+  expect((await getCapabilities()).backend).toBe('wasm');
+  expect((await getCapabilities()).backend).toBe('wasm');
+  expect((await getCapabilities()).backend).toBe('webgpu');
+});
+
+it('permits only bodyless trusted model requests', async () => {
+  const fetch = vi.fn().mockResolvedValue(new Response());
+  vi.stubGlobal('fetch', fetch);
+  const url = 'https://huggingface.co/owner/model/resolve/main/config.json';
+  await env.fetch(url);
+  await env.fetch(url, { method: 'HEAD' });
+  for (const method of ['POST', 'PUT', 'DELETE']) await expect(env.fetch(url, { method })).rejects.toThrow();
+  await expect(env.fetch(url, { body: 'photo' })).rejects.toThrow();
+  await expect(env.fetch('https://huggingface.co.example.org')).rejects.toThrow();
+  await expect(env.fetch('http://huggingface.co')).rejects.toThrow();
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it('streams aggregate progress, reuses the classifier and disposes before deletion', async () => {
+  const progress = vi.fn();
+  const result = await runAiDetection(pixels, options, progress);
+  expect(progress).toHaveBeenCalledWith(expect.objectContaining({ loadedBytes: 10, totalBytes: 20 }));
+  expect(result.aiProbability).toBeCloseTo(0.4);
+  for (const marker of ['C2PA trainedAlgorithmicMedia', 'Stable Diffusion parameters', 'prompt: sample']) {
+    const boosted = await runAiDetection(pixels, { ...options, markers: [marker] });
+    expect(boosted.verdict).toBe('likely-ai');
+    expect(boosted.deterministicSignals[0]?.indicates).toBe('ai');
+    expect(boosted.caveats.join(' ')).toMatch(/HDR.*JPEG/);
+  }
+  expect(mocks.pipeline).toHaveBeenCalledTimes(1);
+  expect((await getCacheStatus('ai-detect', options)).cached).toBe(true);
+  await clearModelCache('ai-detect', options);
+  expect(mocks.dispose).toHaveBeenCalledBefore(mocks.clear);
+});
+
+it('reads source-type declarations from binary chunks and reports conflicting EXIF', async () => {
+  const bytes = new TextEncoder().encode('12345678http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia');
+  const result = await runAiDetection(bytes.buffer, { ...options, metadata: {
+    fileSizeBytes: bytes.length, format: 'png', entries: [], rawTags: {}, totalTagCount: 1,
+    device: 'Camera', binaryChunks: [{ type: 'caBX', offset: 0, length: bytes.length - 8, isPrivacyMetadata: true }],
+  } });
+  expect(result.deterministicSignals.map(s => s.indicates)).toEqual(['ai', 'camera']);
+});
+
+it('keeps unknown labels and generic provenance neutral', () => {
+  const score = (label: string) => evaluateDetection([{ label, score: 0.9 }], { markers: ['C2PA container'] });
+  for (const label of ['artificial', 'ai', 'fake', 'synthetic', 'generated']) expect(score(label).verdict).toBe('likely-ai');
+  for (const label of ['human', 'real', 'camera', 'non_ai']) expect(score(label).verdict).toBe('likely-camera');
+  expect(score('LABEL_0').aiProbability).toBe(0.5);
+});
+
+it('normalizes relative depth and samples a clipped disk in source pixels', async () => {
+  const result = await runDepthEstimation(pixels, options);
+  expect([...result.normalizedDepth]).toEqual([0, 0.25, 0.5, 1]);
+  expect(result.heatmapRgba).toHaveLength(16);
+  expect(result.heatmapRgba[15]).toBe(255);
+  expect(sampleRelativeDepth(result, 1, 1, 0)).toBe(1);
+  expect(sampleRelativeDepth(result, 0, 0, 1)).toBeCloseTo(0.25);
+  expect(normalizeDepth([2, 2], 2, 1).normalizedDepth).toEqual(new Float32Array(2));
+});
+
+it('masks contact details without returning the OCR text', () => {
+  const text = '+91 98765 43210, 9876543210, +33123456789, (415) 555-1234, +44 20 7946 0958, ' +
+    'user@domain.com https://example.org/private 192.168.1.1';
+  const hits = extractPii(text);
+  expect(hits.map(h => h.kind)).toEqual([...Array(5).fill('phone'), 'email', 'url', 'ip-address']);
+  expect(hits[0]?.redactedPreview).toBe('+91 ••••••3210');
+  expect(hits[5]?.redactedPreview).toBe('u•••@domain.com');
+  expect(JSON.stringify(hits)).not.toMatch(/98765|private|user@/);
+});
+
+it('clips people, unions OCR words and blackens selected pixels', async () => {
+  const words = ['Call', '+91', '9876543210'].map((text, x) => ({
+    text, bbox: { x0: x, y0: 0, x1: x + 1, y1: 1 },
+  }));
+  const lines = [{ words, confidence: 95 }];
+  mocks.recognize.mockResolvedValueOnce({ data: { blocks: [{ paragraphs: [{ lines }] }] } });
+  const source = { width: 3, height: 2, data: new Uint8ClampedArray(24).fill(255) };
+  const { boxes } = await runPiiScan(source, options);
+  expect(mocks.recognize).toHaveBeenCalledWith(expect.any(Blob), {}, { blocks: true });
+  expect(mocks.terminate).toHaveBeenCalledOnce();
+  expect(boxes).toMatchObject([
+    { kind: 'person', width: 3, height: 1 }, { kind: 'phone', x: 1, width: 2, confidence: 0.95 },
+  ]);
+  const strokes = piiBoxesToRedactionStrokes(boxes, 'blackout-rect', 0);
+  const result = redactPixels(source, strokes);
+  expect(result.report).toMatchObject({ irreversible: true, redactedPixels: 5 });
+  expect([...result.pixels.data.slice(0, 8)]).toEqual([255, 255, 255, 255, 0, 0, 0, 255]);
+  expect(redactPixels(source, piiBoxesToRedactionStrokes(boxes, 'pixelate-rect')).report.irreversible).toBe(false);
+});
+
+it('terminates OCR on failure', async () => {
+  mocks.recognize.mockRejectedValueOnce(new Error('OCR failed'));
+  await expect(runPiiScan(new ArrayBuffer(2), { vision: false })).rejects.toThrow('OCR failed');
+  expect(mocks.terminate).toHaveBeenCalledOnce();
+});
+
+it('cancels outstanding RPCs without detaching workspace pixels', async () => {
+  const terminate = vi.fn();
+  vi.stubGlobal('Worker', class extends EventTarget {
+    postMessage() {}
+    terminate = terminate;
+  });
+  const pending = aiEngine.runDepthEstimation(pixels);
+  aiEngine.cancel();
+  await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  expect(terminate).toHaveBeenCalledOnce();
+  expect(pixels.data.byteLength).toBe(16);
+});

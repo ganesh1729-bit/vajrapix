@@ -18,7 +18,9 @@ import { RiskSummaryCard } from './RiskSummaryCard';
 export function InspectorView() {
   const original = useWorkspaceStore(s => s.inspectResult);
   const ai = useAiStore(s => s.aiDetectionResult);
-  const mode = useAiStore(s => s.inspectorMode);
+  const page = useWorkspaceStore(s => s.page);
+  const navigate = useWorkspaceStore(s => s.navigate);
+  const mode = page === 'ai' ? 'AI Detection' : page === 'graph' ? 'Graph & Map' : 'Overview';
   const report = original?.summary && ai ? { ...original, summary: { ...original.summary,
     paragraphs: [...original.summary.paragraphs, aiAppendix(ai)] } } : original;
   const source = useWorkspaceStore(s => s.originalBuffer);
@@ -48,7 +50,7 @@ export function InspectorView() {
     <>
       <div className="grid w-full grid-cols-[0.9fr_1.1fr_1.1fr] gap-1" role="group" aria-label="Inspector mode">
         {(['Overview', 'AI Detection', 'Graph & Map'] as const).map(label => <button key={label} type="button"
-          aria-pressed={mode === label} onClick={() => useAiStore.setState({ inspectorMode: label })}
+          aria-pressed={mode === label} onClick={() => navigate(label === 'Overview' ? 'inspector' : label === 'AI Detection' ? 'ai' : 'graph')}
           className={'min-h-11 min-w-0 cursor-pointer rounded-full border px-1 text-[11px] font-semibold sm:text-sm ' +
             (mode === label ? 'border-border-ink bg-accent text-accent-ink' : label === 'AI Detection' ?
               'border-accent bg-accent-soft font-bold text-ink-primary' : 'border-border-subtle bg-surface-1 hover:bg-surface-2')}>

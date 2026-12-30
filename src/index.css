@@ -279,3 +279,17 @@ input[type="range"].tactile-range::-moz-range-thumb {
   input, select, textarea { min-width: 0; max-width: 100%; }
   button:has(> svg:only-child):is(.w-8, .w-9) { width: 44px; }
 }
+
+[data-theme="dark"] .tool-icon { filter: brightness(1.6); }
+[data-layers="false"] .deck-layer { display: none; }
+[data-layers="false"] .image-deck { margin-bottom: 0 !important; }
+[data-layers="false"] .photo-stage { animation: none !important; }
+
+.info-page { @apply mx-auto w-full max-w-4xl space-y-5 px-4 py-8 text-sm sm:px-6 sm:py-12; }
+.info-page section:not(.terminal) { @apply rounded-panel border border-border-subtle bg-surface-1 p-5 sm:p-6; }
+.info-page section:not(.terminal) h2 { @apply mb-2 text-lg font-bold; }
+.info-page section:not(.terminal) p { @apply leading-relaxed text-ink-secondary; }
+@media (prefers-reduced-motion: no-preference) {
+  .mobile-drawer[open] { animation: slide-in 160ms ease-out; }
+  @keyframes slide-in { from { transform: translateX(-100%); } }
+}

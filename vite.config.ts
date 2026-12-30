@@ -44,8 +44,9 @@ export default defineConfig({
         file_handlers: [vaultFileHandler],
       },
       workbox: {
+        navigateFallback: '/index.html',
         // Only cache large inference runtimes when the corresponding engine is used.
-        globIgnores: ['**/ort-wasm-*.wasm', '**/tesseract-core-*.js'],
+        globIgnores: ['**/ort-wasm-*.wasm', '**/tesseract-core*.js', '**/tesseract-core*.wasm'],
         runtimeCaching: [{
           urlPattern: /\/assets\/(?:ort-wasm-[\w.-]+\.wasm|tesseract-core-[\w.-]+\.js)$/,
           handler: 'CacheFirst',

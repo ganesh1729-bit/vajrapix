@@ -1,9 +1,11 @@
 import type { RedactionReport } from '../types/v2';
 import { VJ_SIGNATURE, type VaultInspectHeaderResult } from '../types/vault';
 import {
-  THEME_STORAGE_KEY, readImageDimensionsFromUrl, readInitialTab, readInitialTheme,
-  revokeUrl, syncTabQueryParam, syncThemeAttribute,
+  THEME_STORAGE_KEY, readImageDimensionsFromUrl,
+  revokeUrl, syncThemeAttribute,
 } from './workspaceBrowser';
+import { currentPage, pushPage } from '../core/navigation/router';
+import { tool, type PageId } from '../config/tools';
 import { create } from 'zustand';
 import type { ActiveTab, ImageDimensions, RawPixelBuffer } from '../types/image';
 import type { InspectResponse } from '../workers/image.worker';
@@ -90,6 +92,12 @@ interface WorkspaceState {
   dimensions: ImageDimensions | null;
 
   // Navigation & visual settings
+  page: PageId;
+  navigate: (page: PageId, pop?: boolean) => void;
+  collapsed: boolean;
+  layers: boolean;
+  preference: ThemeMode | 'system';
+  configure: (changes: Partial<Pick<WorkspaceState, 'collapsed' | 'layers' | 'preference'>>) => void;
   activeTab: WorkspaceTab;
   theme: ThemeMode;
   history: SessionImage[];
@@ -130,13 +138,30 @@ interface WorkspaceState {
   resetWorker: () => void;
 }
 
-const initialTheme = readInitialTheme();
+function saved(key: string) {
+  try { return window.localStorage.getItem(key); } catch { return null; }
+}
+const themeChoice = saved(THEME_STORAGE_KEY);
+const preference = themeChoice === 'dark' || themeChoice === 'light' ? themeChoice : 'system';
+const resolveTheme = (value: WorkspaceState['preference']) => value === 'system'
+  ? globalThis.window?.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  : value;
+const initialTheme = resolveTheme(preference);
+const page = currentPage();
+function tabFor(id: PageId): WorkspaceTab | null {
+  if (id === 'ai' || id === 'graph') return 'inspector';
+  if (id === 'home' || id === 'privacy' || id === 'settings' || id === 'contact') return null;
+  return id;
+}
 syncThemeAttribute(initialTheme);
 
 export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   batch: [],
   batchId: 0,
-  setBatch: files => set(state => ({ batch: files, batchId: state.batchId + 1 })),
+  setBatch: files => {
+    if (files.length && !tabFor(get().page)) get().navigate('convert');
+    set(state => ({ batch: files, batchId: state.batchId + 1 }));
+  },
   redaction: null, revision: 0, vault: null, decrypted: false,
   file: null,
   name: '',
@@ -146,7 +171,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   previewUrl: null,
   dimensions: null,
 
-  activeTab: readInitialTab(),
+  page, preference,
+  collapsed: saved('vajrapix.collapsed') === 'true',
+  layers: saved('vajrapix.layers') !== 'false',
+  activeTab: tabFor(page) ?? 'inspector',
   theme: initialTheme,
   history: [], layerIndex: 0,
 
@@ -242,6 +270,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
 
   async loadImageBuffer(buffer, name, mimeType, decrypted = false, redaction, restore) {
+    if (!tabFor(get().page)) get().navigate('inspector');
     cancelUnlock();
     ++readGeneration;
     decoding = undefined;
@@ -339,8 +368,18 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
 
   setActiveTab(tab: WorkspaceTab): void {
-    syncTabQueryParam(tab);
-    if (tab === get().activeTab) return;
+    get().navigate(tab);
+  },
+
+  navigate(page, pop = false) {
+    if (!pop) pushPage(page);
+    const prev = get();
+    if (prev.page === page) return;
+    const tab = tabFor(page) ?? prev.activeTab;
+    if (tab === prev.activeTab && (!prev.isLoading || (tool(page).category === 'Tools' && !prev.vault))) {
+      set({ page });
+      return;
+    }
     ++tabGeneration;
     cancelUnlock();
     const { inspectResult, isLoading } = get();
@@ -351,17 +390,22 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       terminateImageWorker();
     }
     get().clearProcessedOutput();
-    set({ batch: [], activeTab: tab, ...((inspectResult || get().vault) && { isLoading: false, loadingLabel: '', error: null }) });
+    set({ page, ...(tab !== prev.activeTab && { batch: [] }), activeTab: tab, ...((inspectResult || get().vault) && { isLoading: false, loadingLabel: '', error: null }) });
   },
 
   setTheme(theme: ThemeMode): void {
+    get().configure({ preference: theme });
+  },
+
+  configure(changes) {
+    const theme = resolveTheme(changes.preference ?? get().preference);
     syncThemeAttribute(theme);
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch {
-      // Ignore storage errors
+    for (const [key, value] of Object.entries(changes)) {
+      try {
+        window.localStorage.setItem(key === 'preference' ? THEME_STORAGE_KEY : 'vajrapix.' + key, String(value));
+      } catch { /* Preferences remain usable in memory. */ }
     }
-    set({ theme });
+    set({ ...changes, theme });
   },
 
   toggleTheme(): void {

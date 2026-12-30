@@ -1,3 +1,8 @@
+import { listenHistory } from './core/navigation/router';
+import { PrivacyView } from './features/pages/PrivacyView';
+import { ContactView } from './features/pages/ContactView';
+import { SettingsView } from './features/pages/SettingsView';
+import { useAiStore } from './store/useAiStore';
 import { VaultView } from './features/vault/VaultView';
 import { useFileLaunch } from './features/vault/useFileLaunch';
 import { Component, useEffect, type ErrorInfo, type ReactNode } from 'react';
@@ -86,7 +91,19 @@ function ActiveToolPanel() {
 
 export function App() {
   useFileLaunch();
-  const vaultOnly = useWorkspaceStore(s => s.activeTab === 'vault' && !s.previewUrl);
+  const page = useWorkspaceStore(s => s.page);
+  useEffect(() => listenHistory(id => useWorkspaceStore.getState().navigate(id, true)), []);
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const update = () => useWorkspaceStore.getState().configure({});
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  useEffect(() => {
+    useAiStore.setState({ inspectorMode: page === 'ai' ? 'AI Detection' : page === 'graph' ? 'Graph & Map' : 'Overview' });
+    window.scrollTo(0, 0);
+  }, [page]);
+  const vaultOnly = useWorkspaceStore(s => s.page === 'vault' && !s.previewUrl);
   const preview = useWorkspaceStore((s) => s.previewUrl);
   const revision = useWorkspaceStore((s) => s.revision);
   const ready = useWorkspaceStore((s) => Boolean(s.inspectResult && s.dimensions));
@@ -126,13 +143,21 @@ export function App() {
 
   return (
     <AppErrorBoundary>
-      <div className="flex min-h-screen flex-col bg-surface-0 text-ink-primary">
-        <Navbar />
-        {vaultOnly ? <main className="mx-auto w-full max-w-xl px-4 py-8">
-          <VaultView key={revision} />
-        </main> : <WorkspaceShell>
-          {ready && <ActiveToolPanel key={String(preview) + revision} />}
-        </WorkspaceShell>}
+      <div className="flex min-h-screen bg-surface-0 text-ink-primary">
+        <Navbar>
+          {page === 'privacy' ? <PrivacyView /> :
+          page === 'settings' ? <SettingsView /> :
+          page === 'contact' ? <ContactView /> :
+          vaultOnly ? (
+            <main className="mx-auto w-full max-w-xl px-4 py-8">
+              <VaultView key={revision} />
+            </main>
+          ) : (
+            <WorkspaceShell>
+              {ready && <ActiveToolPanel key={String(preview) + revision} />}
+            </WorkspaceShell>
+          )}
+        </Navbar>
         <GlobalDropOverlay />
         <ToastBanner />
       </div>

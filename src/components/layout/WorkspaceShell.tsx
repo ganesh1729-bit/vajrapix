@@ -1,52 +1,43 @@
 import { StageOverlay } from '../common/stageOverlay';
 import { useState, type ReactNode } from 'react';
-import { X } from 'lucide-react';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
-import { ActionButton } from '../common/ActionButton';
+import { tool } from '../../config/tools';
 import { CanvasViewport } from '../common/CanvasViewport';
 import { Dropzone } from '../common/Dropzone';
 import { EmptyState } from '../common/EmptyState';
 import { InlineErrorBanner } from '../common/ToastBanner';
 
-interface WorkspaceShellProps {
-  children: ReactNode;
-}
-
-export function WorkspaceShell({ children }: WorkspaceShellProps) {
+export function WorkspaceShell({ children }: { children: ReactNode }) {
   const [overlay, setOverlay] = useState<HTMLDivElement | null>(null);
-  const previewUrl = useWorkspaceStore((s) => s.previewUrl);
-  const clearImage = useWorkspaceStore((s) => s.clearImage);
+  const preview = useWorkspaceStore(s => s.previewUrl);
+  const layers = useWorkspaceStore(s => s.layers);
+  const page = useWorkspaceStore(s => s.page);
+  const navigate = useWorkspaceStore(s => s.navigate);
+  const tab = useWorkspaceStore(s => s.activeTab);
+  const name = useWorkspaceStore(s => s.name);
+  const entry = tool(page);
 
-  return (
-    <main className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col min-w-0 gap-3 px-2 py-3 sm:px-6 sm:py-5">
-      <InlineErrorBanner />
+  if (page === 'home') return <main className="mx-auto w-full max-w-[1360px] space-y-4 px-4 py-5 lg:px-6">
+    <InlineErrorBanner />
+    {name && <button className="w-full truncate rounded-table bg-accent-soft p-3 text-sm font-bold"
+      onClick={() => navigate(preview ? tab : 'vault')}>Resume {name} →</button>}
+    <EmptyState />
+  </main>;
 
-      {!previewUrl ? (
-        <EmptyState />
-      ) : (
-        <div className="grid items-start grid-cols-1 gap-2 lg:gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start">
-          <div className="min-w-0 lg:sticky lg:top-4 xl:top-20">
-            <CanvasViewport overlayRef={setOverlay} />
-          </div>
-
-          <aside className="flex flex-col gap-4">
-            {/* Compact Replace / Clear bar visible below xl */}
-            <div className="flex items-center justify-end gap-2 xl:hidden">
-              <Dropzone className="inline-flex bg-surface-1">Load New
-              </Dropzone>
-              <ActionButton
-                variant="ghost"
-                size="sm"
-                icon={<X className="h-3.5 w-3.5" aria-hidden="true" />}
-                onClick={clearImage}
-              >
-                Clear
-              </ActionButton>
-            </div>
-            <StageOverlay.Provider value={overlay}>{children}</StageOverlay.Provider>
-          </aside>
-        </div>
-      )}
-    </main>
-  );
+  return <main className="flex w-full min-w-0 flex-1 flex-col gap-3 px-4 py-5 lg:px-6">
+    <InlineErrorBanner />
+    {!preview ? <section className="specimen m-auto flex min-h-80 w-full max-w-2xl flex-col items-center justify-center gap-4 rounded-panel border border-dashed border-border-subtle p-6 text-center">
+      <entry.icon className={entry.color} size={32} />
+      <h2 className="text-2xl font-bold">{entry.label}</h2>
+      <p className="text-sm text-ink-secondary">{entry.shortDescription}. Drop an image here or paste from your clipboard.</p>
+      <Dropzone className="inline-flex bg-surface-1">Choose image</Dropzone>
+    </section> : <div className="flex min-w-0 flex-col items-start gap-4 lg:flex-row">
+      <div data-layers={layers} className="w-full min-w-0 lg:sticky lg:top-4 xl:top-20 lg:flex-1">
+        <CanvasViewport overlayRef={setOverlay} />
+      </div>
+      <aside className="flex w-full flex-col gap-4 lg:w-[clamp(460px,36vw,560px)] lg:shrink-0">
+        <StageOverlay.Provider value={overlay}>{children}</StageOverlay.Provider>
+      </aside>
+    </div>}
+  </main>;
 }

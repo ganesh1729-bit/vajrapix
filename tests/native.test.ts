@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, expect, it, vi } from 'vitest';
-import { Downloads } from '../src/features/home/Downloads';
-import { detectOS, downloads, releases, releaseVersion } from '../src/site';
+import { DownloadModal, Downloads } from '../src/features/home/Downloads';
+import { checksums, detectOS, downloads, latest } from '../src/site';
 import { saveFile, watchLaunches } from '../src/lib/nativeBridge';
 import { startUpdates } from '../src/pwa';
 
@@ -98,20 +98,39 @@ it.each([
   ['Macintosh; Intel Mac OS X', 'macOS'], ['iPhone like Mac OS X', undefined], ['', undefined],
 ])('recommends an installer for %s only when supported', (agent, expected) => {
   expect(detectOS(agent)).toBe(expected);
-  const list = downloads(agent, '');
+  const list = downloads(agent);
   expect(list).toHaveLength(4);
   const available = expected === 'Windows' || expected === 'Android';
   expect(list.find(item => item.recommended)?.platform).toBe(available ? expected : undefined);
   if (available) expect(list[0]?.platform).toBe(expected);
-  expect(list.flatMap(item => item.assets).every(item => item.url === releases)).toBe(true);
 });
 
-it('matches release names and keeps unsigned APKs off direct download links', () => {
-  const tag = 'v' + releaseVersion;
-  vi.stubEnv('VITE_SIGNED_APK', '');
-  expect(downloads('Android', tag)[0]?.assets[0]?.url).toBe(releases + '/latest');
-  vi.stubEnv('VITE_SIGNED_APK', 'true');
-  const urls = downloads('', tag).flatMap(item => item.assets.map(asset => asset.url));
-  expect(urls).toEqual(['windows-x64.exe', 'windows-x64.msi', 'android.apk'].map(suffix =>
-    releases + '/download/' + tag + '/Vajrapix-' + releaseVersion + '-' + suffix));
+const releasePage = 'https://github.com/ganesh1729-bit/vajrapix/releases/latest';
+const assets = [
+  'Vajrapix-5.0.0-windows-x64.exe',
+  'Vajrapix-5.0.0-windows-x64.msi',
+  'Vajrapix-5.0.0-android-debug-signed.apk',
+  'SHA256SUMS.txt',
+].map(name => releasePage + '/download/' + name);
+
+it('links directly to the published installers and checksums without build flags', () => {
+  const urls = downloads('').flatMap(item => item.assets.map(asset => asset.url));
+  expect([...urls, checksums]).toEqual(assets);
+  expect(latest).toBe(releasePage);
+});
+
+it('opens only the GitHub release page in a new tab', () => {
+  vi.stubGlobal('navigator', { userAgent: 'Android' });
+  const html = renderToStaticMarkup(createElement(DownloadModal, { close: vi.fn() }));
+  const links = html.match(/<a\b[^>]*>/g) ?? [];
+  expect(links).toHaveLength(5);
+  for (const url of assets) {
+    const link = links.find(tag => tag.includes('href="' + url + '"'));
+    expect(link).toContain(' download');
+    expect(link).not.toContain('target=');
+  }
+  const release = links.find(tag => tag.includes('href="' + releasePage + '"'));
+  expect(release).toContain('target="_blank"');
+  expect(release).toContain('rel="noopener noreferrer"');
+  expect(html).toContain('View release on GitHub');
 });

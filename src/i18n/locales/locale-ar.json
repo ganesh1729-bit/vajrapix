@@ -362,7 +362,7 @@
   "Example score": "مثال للنتيجة",
   "native.get": "تنزيل التطبيق",
   "native.trust": "أدوات دون اتصال · رفع 0 بايت · المحرك المحلي نفسه",
-  "native.releases": "الإصدارات وقيم التحقق",
+  "native.releases": "عرض الإصدار على GitHub",
   "native.notes": "التحقق والتثبيت",
   "native.verify": "قارن قيمة SHA-256 للمثبّت بما في SHA256SUMS.txt قبل فتحه. توقف إذا اختلفتا.",
   "native.prompts": "قد يحذّر SmartScreen أو Gatekeeper من الإصدارات غير الموقّعة. قد يطلب Android إذن التثبيت من مصادر غير معروفة. يجب توقيع ملف APK أولًا.",

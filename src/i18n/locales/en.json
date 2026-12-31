@@ -362,7 +362,7 @@
   "Example score": "Example score",
   "native.get": "Get the app",
   "native.trust": "Offline tools · 0 B uploaded · Same local engine",
-  "native.releases": "Releases & checksums",
+  "native.releases": "View release on GitHub",
   "native.notes": "Verification & install notes",
   "native.verify": "Compare the installer’s SHA-256 with SHA256SUMS.txt before opening. Stop if they differ.",
   "native.prompts": "SmartScreen or Gatekeeper may flag unsigned builds. Android may ask to install from unknown sources. Unsigned APKs require signing first.",

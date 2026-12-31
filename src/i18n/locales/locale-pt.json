@@ -362,7 +362,7 @@
   "Example score": "Pontuação de exemplo",
   "native.get": "Baixar o aplicativo",
   "native.trust": "Ferramentas offline · 0 B enviados · Mesmo mecanismo local",
-  "native.releases": "Versões e somas de verificação",
+  "native.releases": "Ver versão no GitHub",
   "native.notes": "Verificação e instalação",
   "native.verify": "Compare o SHA-256 do instalador com SHA256SUMS.txt antes de abrir. Se for diferente, pare.",
   "native.prompts": "O SmartScreen ou Gatekeeper pode alertar sobre versões sem assinatura. O Android pode pedir permissão para fontes desconhecidas. Os APKs precisam ser assinados antes da instalação.",

@@ -362,7 +362,7 @@
   "Example score": "示例得分",
   "native.get": "下载应用",
   "native.trust": "离线工具 · 上传 0 B · 相同的本地引擎",
-  "native.releases": "版本和校验和",
+  "native.releases": "在 GitHub 上查看版本",
   "native.notes": "验证与安装说明",
   "native.verify": "打开前请将安装包的 SHA-256 与 SHA256SUMS.txt 对比。若不一致，请停止安装。",
   "native.prompts": "SmartScreen 或 Gatekeeper 可能会对未签名的版本发出警告。Android 可能要求允许安装未知来源的应用。未签名的 APK 必须先签名。",

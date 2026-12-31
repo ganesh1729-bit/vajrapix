@@ -21,9 +21,9 @@ For Android, set up the SDK, NDK and JDK 17, then run `npx tauri android init --
 
 The native shell uses the same local workers and optional on-demand model downloads as the website. It skips service worker registration. COOP and COEP enable isolated workers where the WebView supports them. Other devices use single-threaded WASM. GPU and image codec support depend on the WebView.
 
-Push a matching version tag such as `v5.0.0` to build the Windows EXE, MSI and signed Android APK and create a draft GitHub Release with `SHA256SUMS.txt`. Manual runs produce artifacts and can opt into Linux and macOS. Desktop packages are unsigned. Set all four required Actions secrets for Android signing — `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`. Without them a manual run creates a test-only APK signed with a fresh debug key. Tag releases require production signing.
+Push a matching version tag such as `v5.0.0` to build the Windows EXE, MSI and signed Android APK and create a draft GitHub Release with `SHA256SUMS.txt`. Manual runs produce artifacts and can opt into Linux and macOS. Desktop packages are unsigned. Set all four required Actions secrets for Android signing — `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`. Without all four secrets, both tag and manual runs create a test-only APK signed with a fresh debug key.
 
-Until publication, website download links go to [Releases](https://github.com/ganesh1729-bit/vajrapix/releases). After publishing, build the site with `VITE_NATIVE_RELEASE=v5.0.0` to enable matching direct links. Set `VITE_SIGNED_APK=true` only when the signed APK is available.
+The website links directly to the latest GitHub release assets, including the debug-signed APK for v5.0.0. When publishing a new release, check the version and APK suffix in `src/site.ts` and the filenames in `tests/native.test.ts` against the published assets.
 
 ## Feature overview through v4.1
 

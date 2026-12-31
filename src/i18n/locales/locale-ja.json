@@ -362,7 +362,7 @@
   "Example score": "スコア例",
   "native.get": "アプリを入手",
   "native.trust": "オフラインツール · 送信 0 B · 同じローカルエンジン",
-  "native.releases": "リリースとチェックサム",
+  "native.releases": "GitHub でリリースを見る",
   "native.notes": "検証とインストールの注意点",
   "native.verify": "開く前にインストーラーの SHA-256 を SHA256SUMS.txt と照合し、不一致なら中止してください。",
   "native.prompts": "未署名の場合は SmartScreen や Gatekeeper が警告することがあります。Android では提供元不明のアプリの許可を求められる場合があります。APK は事前に署名が必要です。",

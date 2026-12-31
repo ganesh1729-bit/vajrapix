@@ -362,7 +362,7 @@
   "Example score": "उदाहरण अंक",
   "native.get": "ऐप प्राप्त करें",
   "native.trust": "ऑफ़लाइन टूल · 0 B अपलोड · वही स्थानीय इंजन",
-  "native.releases": "रिलीज़ और चेकसम",
+  "native.releases": "GitHub पर रिलीज़ देखें",
   "native.notes": "सत्यापन और इंस्टॉल के निर्देश",
   "native.verify": "खोलने से पहले इंस्टॉलर का SHA-256, SHA256SUMS.txt से मिलाएँ। अंतर हो तो रुकें।",
   "native.prompts": "SmartScreen या Gatekeeper बिना हस्ताक्षर वाले बिल्ड पर चेतावनी दे सकते हैं। Android अज्ञात स्रोत से इंस्टॉल की अनुमति माँग सकता है। पहले APK पर हस्ताक्षर ज़रूरी है।",

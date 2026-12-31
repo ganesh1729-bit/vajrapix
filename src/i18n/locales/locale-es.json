@@ -362,7 +362,7 @@
   "Example score": "Puntuación de ejemplo",
   "native.get": "Descargar la aplicación",
   "native.trust": "Herramientas sin conexión · 0 B enviados · Mismo motor local",
-  "native.releases": "Versiones y sumas de verificación",
+  "native.releases": "Ver la versión en GitHub",
   "native.notes": "Verificación e instalación",
   "native.verify": "Compara el SHA-256 del instalador con SHA256SUMS.txt antes de abrirlo. Si no coincide, detente.",
   "native.prompts": "SmartScreen o Gatekeeper pueden avisar sobre versiones sin firmar. Android puede pedir permiso para instalar desde fuentes desconocidas. Los APK deben firmarse primero.",

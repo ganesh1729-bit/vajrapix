@@ -1,14 +1,15 @@
 import { site } from './config/site';
 import { version } from '../package.json';
 
-export const releases = site.github + '/releases';
-export const latest = releases + '/latest';
+export const latest = site.github + '/releases/latest';
+const downloadBase = latest + '/download/';
+export const checksums = downloadBase + 'SHA256SUMS.txt';
 export const releaseVersion = version;
 const installers = {
   Windows: [['.exe', 'windows-x64.exe'], ['.msi', 'windows-x64.msi']],
   macOS: [],
   Linux: [],
-  Android: [['.apk', 'android.apk']],
+  Android: [['.apk', 'android-debug-signed.apk']],
 } as const;
 export type Platform = keyof typeof installers;
 
@@ -20,16 +21,12 @@ export function detectOS(agent: string): Platform | undefined {
   if (/linux/i.test(agent)) return 'Linux';
 }
 
-// A draft release is private. Opt in at web build time only after publication.
-export function downloads(agent: string, published = import.meta.env.VITE_NATIVE_RELEASE) {
+export function downloads(agent: string) {
   const recommended = detectOS(agent);
-  const ready = published === 'v' + version;
   return (Object.keys(installers) as Platform[]).map(platform => ({
     platform, recommended: installers[platform].length > 0 && platform === recommended,
     assets: installers[platform].map(([label, suffix]) => ({
-      label, url: ready && (platform !== 'Android' || import.meta.env.VITE_SIGNED_APK === 'true')
-        ? releases + '/download/v' + version + '/Vajrapix-' + version + '-' + suffix
-        : ready ? latest : releases,
+      label, url: downloadBase + 'Vajrapix-' + version + '-' + suffix,
     })),
   })).sort((a, b) => Number(b.recommended) - Number(a.recommended));
 }

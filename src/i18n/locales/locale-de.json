@@ -362,7 +362,7 @@
   "Example score": "Beispielwert",
   "native.get": "App herunterladen",
   "native.trust": "Offline-Werkzeuge · 0 B hochgeladen · Gleiche lokale Verarbeitung",
-  "native.releases": "Versionen und Prüfsummen",
+  "native.releases": "Release auf GitHub ansehen",
   "native.notes": "Prüfung und Installation",
   "native.verify": "Vergleiche vor dem Öffnen die SHA-256-Prüfsumme mit SHA256SUMS.txt. Bei Abweichung abbrechen.",
   "native.prompts": "SmartScreen oder Gatekeeper können vor unsignierten Versionen warnen. Android fragt eventuell nach unbekannten Quellen. APKs müssen vorher signiert werden.",

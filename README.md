@@ -1,65 +1,90 @@
 # Vajrapix
 
-**100% client-side, zero-upload image privacy, forensics, steganography, and watermarking studio.**
+Inspect a photo’s origins, remove private details, and lock the original in an encrypted vault, all in your browser.
 
-User images never leave the user's device. All binary parsing, metadata sanitization, forensic analysis, watermarking, and Web Crypto encryption run locally inside your browser using ES Web Workers and a strict `Content-Security-Policy`.
+[Open Vajrapix](https://vajrapix.agarwalganeshjindal825.workers.dev)
 
----
+<img src="./public/social.png" width="100%" alt="Vajrapix — Inspect, verify, and lock any photo locally. Zero uploads. No account. Every pixel stays on your device." />
 
-## Core Guarantees
+## How it works
 
-- **Zero Network Uploads:** No backend APIs, no analytics, no telemetry, no external image/font/script CDNs.
-- **Strict CSP:** `index.html` enforces a restrictive `Content-Security-Policy` blocking external fetches and script origins.
-- **Memory Hygiene:** Preview object URLs are revoked whenever replaced, cleared, or unmounted.
-- **Standard Cryptography Only:** Uses the native Web Crypto API (`PBKDF2` + `AES-256-GCM`) with unique random salts and IVs per encryption.
-- **Independent Clean Proof:** After sanitizing an image, Vajrapix re-parses the output binary from scratch to prove metadata tags, GPS coordinates, leaked thumbnails, and privacy segments were eliminated.
+1. **Open a photo.** Drop a file, paste a screenshot, or try a sample.
+2. **Investigate.** Start with Inspector, then use the Guided Forensics Lab to examine anything unusual. Browser workers process the image in memory, using WebAssembly where needed.
+3. **Prepare a copy.** Sanitize metadata, redact visible details, or encrypt the original. Check the preview and the output scan before sharing.
+4. **Export.** Save a clean photo, a `.vj` vault, or an offline forensic case report.
 
----
+## Feature overview through v4.1
 
-## Capabilities (`v0` Foundation)
+### Inspect the evidence
 
-| Tool | Purpose |
-| :--- | :--- |
-| **Inspector** | Parses EXIF, XMP, IPTC, ICC, raw PNG chunks (`tEXt`/`iTXt`/`zTXt`/`eXIf`/`tIME`/`iCCP`), JPEG markers (`APP1`–`APP15`, `COM`), GPS coordinates, and leaked uncropped EXIF preview thumbnails. Reports JPEG quantization and sampling, trailing bytes, WebP chunks, RGB histograms and SHA-256. Export reports locally as JSON. |
-| **Sanitizer** | Re-encodes raw decoded pixels via `OffscreenCanvas` to discard the original metadata. Includes 5 presets (*WhatsApp Doc*, *Public Posting*, *Email Safe*, *Lossless Clean PNG*, *WebP Ultra-Compact*) and custom format/quality/resize controls with verified before/after proof. |
-| **Forensics** | Reveals invisible watermarks and faint screen overlays via Bit-Plane slicing (`0–7`), extreme Levels stretching, CLAHE adaptive histogram equalization, RGB/Luminance/Chroma-Difference isolation, centered FFT spectra and JPEG error level analysis (ELA). |
-| **Convert** | Export JPEG, PNG, WebP or a single-size ICO with a live preview and output size. |
-| **Watermark** | Renders tiled or anchored text and local image watermarks, plus lossless LSB invisible steganography (1-bit or 2-bit density) with optional PBKDF2 + AES-256-GCM passphrase encryption and auto-detected decode + CRC32 integrity verification. |
+**Inspector** reads EXIF, GPS, XMP, IPTC, color profiles, embedded thumbnails, and binary structure. Check the thumbnail for details cropped out of the main image. The **Obsidian Evidence Graph** connects device, optics, location, software, and encoding clues with available AI and credential findings.
 
----
+**Cryptographic C2PA verification** checks embedded Content Credential signatures and their binding to the file using local WASM. Remote manifests, signer trust checks, and revocation lookups are disabled. A valid signature alone cannot establish whether the scene is genuine.
 
-Share Website sends the page link. Share Photo passes the current file to the device share sheet or copies a PNG to the clipboard. The original can contain private metadata. For hidden messages, send the downloaded PNG as a file to avoid recompression.
+### Guided Forensics Lab
 
-## Interpreting results
+Start with **Auto-Triage** to choose what to examine. Compare several signals before drawing conclusions. Resizing, compression, and ordinary edits can all leave traces.
 
-Camera and editor tags are editable. Encoder matches, filename time offsets and AI markers are clues. ELA displays differences after JPEG recompression. Natural edges and prior processing can also produce bright regions. Clean Proof checks recognized metadata in the output. Review the pixels and filename separately before sharing. Sanitizing a lossless PNG can preserve hidden pixel messages.
+| Question | Tools |
+| --- | --- |
+| Was an area copied or changed? | **Clone Detector** looks for repeated regions. **EXIF Thumbnail Diff** compares the embedded preview with the main photo. |
+| Does compression vary across the frame? | **JPEG Ghost** and **Error Level Analysis (ELA)** reveal recompression differences. **DQT** shows JPEG quantization tables. |
+| Are there unusual textures or repeating patterns? | **Noise Residual** isolates fine detail, **FFT** reveals spatial frequencies, and **Bit-Plane** exposes individual channel bits. |
+| How does the scene fit together? | **AI Depth & Distance** estimates relative depth and uses a reference object for approximate distances. |
+| What changed between two images? | Use **A/B Diff** to highlight differences and the **Magnifier Loupe** to examine pixels. The loupe targets 60 fps on capable devices. |
 
-Use keys 1–5 to switch tools, 0 to fit the image, and hold Space with the canvas active to compare. The local sample contains a hidden message. Try decoding it under Watermark.
+### Local browser AI detection
 
-## Tech Stack
+Choose a classifier in **AI Models**. Inference runs locally with WebGPU or WASM. Treat scores as leads, especially with cropped, stylized, or heavily compressed images.
 
-- **UI & State:** React 19, TypeScript (strict + `noUncheckedIndexedAccess`), Tailwind CSS v4, Zustand, Lucide React
-- **Build & Tooling:** Vite 6, ES Web Workers via Comlink, ESLint 9 flat config, Vitest 3
-- **Image & Crypto Core:** Pure TypeScript engine (`src/core/`) with zero React/DOM dependencies (browser `OffscreenCanvas` only for pixel decode/encode and visible overlay drawing), `exifr`, `fast-png`, `fflate`, Web Crypto API
+| Detector | Best use | Model license |
+| --- | --- | --- |
+| CommunityForensics ViT-384 (default) | General checks across image generators | MIT |
+| SMOGY Swin | A second opinion on art and newer generators | CC BY-NC 4.0, non-commercial only |
+| Deepfake Face v2 | Close portraits with a prominent face | Apache-2.0 |
 
----
+### Prepare and protect files
 
-## Local Setup & Verification
+- **Sanitizer & Auto-PII Redaction** re-encodes pixels and scans the export for remaining metadata. YOLOS Tiny suggests people to cover. Tesseract English OCR flags potentially sensitive text. Review the boxes and cover missed details manually.
+- **Watermarking** adds visible text or logos, or embeds a hidden message in low-order pixel bits with optional passphrase encryption. Keep the lossless PNG. Resizing and JPEG compression can destroy the message.
+- **Batch Converter** converts, compresses, or locks multiple files locally and packages results as a ZIP. ZIP filenames remain visible even when the files inside are encrypted.
+- **Encrypted Vaults** protect image bytes and file details with AES-256-GCM. Unlock a native `.vj` file using an Argon2id-derived passphrase key, a compatible WebAuthn PRF authenticator, or an X25519 recipient key. Other exports include a `.vj.png` cover, a standalone HTML vault, and a password-protected PDF. Send covered PNGs as files because image recompression can discard the vault.
+- **Offline Case Reports** export findings and SHA-256 digests as JSON or printable HTML with an optional preview. Both formats are plaintext and can contain sensitive evidence.
 
-```bash
-npm install
-npm run dev        # Start local Vite dev server
-npm run typecheck  # Strict TypeScript check (tsc --noEmit)
-npm run test       # Run pure-core Vitest suite
-npm run test:browser # Node 22.18+ with Edge installed, or set BROWSER_CHANNEL=chrome
-npm run lint       # Run ESLint 9 flat config checks
-npm run build      # Typecheck + production static bundle (dist/)
+## Privacy and architecture
+
+Vajrapix is a static app with no upload endpoint, account system, or analytics. Photos, filenames, metadata, passphrases, and results stay in the browser during processing. The document CSP sets `connect-src 'none'`. The workspace holds images in RAM. Preferences and cached assets can persist across sessions.
+
+Optional AI and OCR workers may download models, runtime files, or language data on first use. Providers can see the request and your IP address. Opening an external map can disclose coordinates. See [Privacy engineering](./docs/PRIVACY.md) for network boundaries, storage details, and a DevTools verification walkthrough.
+
+## Tech stack and local development
+
+React 19, strict TypeScript, Zustand, and Tailwind CSS v4 power the interface. Comlink connects it to Web Workers and OffscreenCanvas. Vite 6 and vite-plugin-pwa build a static app in `dist/`.
+
+Use a current browser with Web Workers, OffscreenCanvas, WebAssembly, and Web Crypto over HTTPS or localhost. WebGPU is optional. Passkey unlock requires WebAuthn PRF support. Load the tools you need before working offline.
+
+Use Node.js 22.18+ and npm. From the repository root, run
+
+```sh
+npm ci
+npm run dev
 ```
 
----
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Start the Vite development server |
+| `npm run typecheck` | Check TypeScript without emitting files |
+| `npm run test` / `npm run test:watch` | Run Vitest once or watch for changes |
+| `npm run test:browser` | Exercise the app with Playwright Core and installed Edge, or set `BROWSER_CHANNEL=chrome` |
+| `npm run lint` | Run ESLint |
+| `npm run build` | Typecheck and build the production bundle |
+| `npm run preview` | Serve the production build locally |
+| `npm run record-demos` | Record WebM demos from the build with a Chromium browser and FFmpeg |
 
-## Documentation
+The [editable social poster](./public/social.svg) renders to `public/social.png` at 1200×630. Keep the PNG under 250 KB when updating it.
 
-- [System Architecture](docs/ARCHITECTURE.md) — Layer boundaries, worker buffer transfer model, and security posture.
-- [Product Roadmap](docs/ROADMAP.md) — `v0`–`v5` milestones including the `v1` `.vj` encrypted image container specification draft.
-- [Engineering Contract](AGENTS.md) — Non-negotiable privacy, modularity, and verification rules.
+## License and credits
+
+This repository does not specify a project license. Third-party libraries, fonts, and models retain their own licenses. See the [dependency list](./package.json) and [model registry](./src/core/ai/modelRegistry.ts).
+
+Thanks to the maintainers of exifr, fast-png, fflate, hash-wasm, PDFKit, the Content Authenticity Initiative’s C2PA tools, Transformers.js, ONNX Runtime, Tesseract.js, and Lucide. Fontsource supplies Plus Jakarta Sans, JetBrains Mono, and Caveat.

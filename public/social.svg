@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630"
+     font-family="Arial, Helvetica, sans-serif" fill="#0B1210">
+  <title>Vajrapix — Inspect, verify, and lock any photo — locally.</title>
+  <desc>A scanner sweeps a mountain photograph under a magnifier, revealing metadata, depth contours, credentials and a vault lock.</desc>
+  <defs>
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+      <path d="M0 20V0H20" stroke="#90B6B0" stroke-width="1.5" fill="none"/>
+    </pattern>
+    <pattern id="dots" width="15" height="15" patternUnits="userSpaceOnUse">
+      <circle cx="4" cy="4" r="1.6"/>
+    </pattern>
+    <path id="cross" d="M-10 0H10M0-10V10" stroke="#0B1210" stroke-width="3"/>
+    <clipPath id="lens"><circle cx="979" cy="430" r="77"/></clipPath>
+  </defs>
+  <rect width="1200" height="630" fill="#F5B82E"/>
+  <g id="brand" transform="translate(54 45)">
+    <g transform="scale(.86)">
+      <path d="M6 19V6h13M45 6h13v13M6 45v13h13M45 58h13V45" fill="none" stroke="#0B1210" stroke-width="4" stroke-linecap="square"/>
+      <path d="M14 14H48L14 48ZM50 15v6.5h-6.5ZM40.5 24.5V31H34ZM31 34v6.5h-6.5ZM21.5 43.5V50H15Z"/>
+      <path d="M42.5 23.5H50V31h-7.5ZM42.5 33H50v7.5h-7.5ZM23.5 42.5H31V50h-7.5ZM33 42.5h7.5V50H33ZM42.5 42.5H50V50h-7.5Z"/>
+      <rect x="33" y="33" width="7.5" height="7.5" fill="#10B981"/>
+    </g>
+    <text x="68" y="40" font-weight="700" font-size="37" letter-spacing="-1.7">Vajrapix</text>
+  </g>
+  <g id="copy">
+    <g font-size="70" font-weight="700" letter-spacing="-3">
+      <text x="54" y="220">Inspect, verify, and lock</text>
+      <text x="54" y="302">any photo — locally.</text>
+    </g>
+    <text x="58" y="365" font-size="23" letter-spacing="-.45">Zero uploads. No account. Every pixel stays on your device.</text>
+  </g>
+  <g id="registration">
+    <use href="#cross" x="1134" y="70"/>
+    <use href="#cross" x="67" y="564"/>
+    <path d="M102 564H499" stroke="#0B1210" stroke-dasharray="3 6" stroke-width="2"/>
+    <path d="M524 554h22v20h-22z"/><path fill="#405465" d="M546 554h22v20h-22z"/>
+    <path fill="#10B981" d="M568 554h22v20h-22z"/><path fill="#FFF9EB" d="M590 554h22v20h-22z"/>
+    <rect x="1010" y="125" width="135" height="120" fill="url(#dots)"/>
+    <rect x="638" y="419" width="135" height="135" fill="url(#dots)"/>
+  </g>
+  <g id="depth-layer" transform="rotate(9 936 335)">
+    <rect x="787" y="189" width="315" height="292" rx="14" fill="#344856" stroke="#0B1210" stroke-width="5"/>
+    <rect x="798" y="200" width="293" height="270" fill="url(#grid)"/>
+    <path d="M898 254Q963 160 1024 236T1091 259M925 258Q963 192 1014 252T1091 278M954 260Q965 222 1006 268T1091 297" fill="none" stroke="#61E6B6" stroke-width="3"/>
+  </g>
+  <g id="photo" transform="rotate(-7 883 393)" stroke="#0B1210" stroke-width="5" stroke-linejoin="round">
+    <rect x="724" y="273" width="340" height="262" rx="12"/>
+    <rect x="714" y="262" width="340" height="262" rx="12" fill="#FFF9EB"/>
+    <g stroke="none">
+      <rect x="734" y="282" width="300" height="202" fill="#BDE7DC"/>
+      <circle cx="801" cy="339" r="34" fill="#F5B82E"/>
+      <path d="M734 423L835 345L894 395L970 312L1034 377V484H734Z" fill="#627983"/>
+      <path d="M757 484L898 306L1034 473V484Z" fill="#263D47"/>
+      <path d="M852 364L898 306L950 370L903 349L884 365L879 350Z" fill="#FFF9EB"/>
+      <path d="M734 404L823 447L941 401L1034 436V484H734Z" fill="#10B981"/>
+      <path d="M734 438L843 472L1034 416V484H734Z"/>
+      <rect x="734" y="282" width="300" height="108" fill="url(#grid)" opacity=".55"/>
+    </g>
+    <path d="M734 282H1034V484H734Z" fill="none" stroke-width="3"/>
+    <path d="M734 504h36m7 0h9m7 0h9"/>
+  </g>
+  <g id="scanner">
+    <path d="M700 334H1060V394H700Z" fill="#10B981" opacity=".28"/>
+    <rect x="688" y="386" width="389" height="14" rx="7" fill="#10B981" stroke="#0B1210" stroke-width="3"/>
+    <path d="M696 393H1069" stroke="#D7FFF1" stroke-width="3"/>
+  </g>
+  <g id="loupe" stroke="#0B1210">
+    <path d="M1034 485L1080 531" stroke-width="31"/>
+    <path d="M1064 515L1125 576" stroke-width="50" stroke-linecap="round"/>
+    <path d="M1070 507L1131 568" stroke="#475D68" stroke-width="9" stroke-linecap="round"/>
+    <path d="M1050 535L1084 501" stroke="#10B981" stroke-width="9"/>
+    <circle cx="979" cy="430" r="97" stroke-width="1"/>
+    <circle cx="979" cy="430" r="86" fill="#FFF9EB" stroke="none"/>
+    <g clip-path="url(#lens)" stroke="none">
+      <circle cx="979" cy="430" r="77" fill="#344856"/>
+      <path d="M900 455L1001 354L1060 413V511H900Z" fill="#10B981"/>
+      <path d="M963 392L1001 354L1042 395L1007 384L989 400L986 384Z" fill="#FFF9EB"/>
+      <path d="M915 501L1059 430V510H915Z"/>
+      <rect x="900" y="350" width="160" height="160" fill="url(#grid)"/>
+      <path d="M942 430H1016M979 393V467" stroke="#FFF9EB" stroke-width="3"/>
+      <circle cx="979" cy="430" r="17" fill="none" stroke="#FFF9EB" stroke-width="3"/>
+    </g>
+  </g>
+  <g id="labels" font-family="Consolas, monospace" font-size="23" font-weight="bold">
+    <g transform="translate(733 262)">
+      <path d="M0 26L24 0H119V52H24Z" fill="#FFF9EB" stroke="#0B1210" stroke-width="4"/>
+      <circle cx="25" cy="26" r="6"/><text x="44" y="34">EXIF</text>
+    </g>
+    <g transform="translate(995 224)">
+      <rect width="146" height="56" rx="28" fill="#10B981" stroke="#0B1210" stroke-width="4"/>
+      <circle cx="30" cy="28" r="17"/>
+      <path d="M21 28l6 6 12-13" stroke="#FFF9EB" stroke-width="4" fill="none"/>
+      <text x="57" y="36">C2PA</text>
+    </g>
+    <g transform="translate(765 531)">
+      <path d="M20 5V-8a25 25 0 0 1 50 0V5" fill="none" stroke="#FFF9EB" stroke-width="19"/>
+      <path d="M20 5V-8a25 25 0 0 1 50 0V5" fill="none" stroke="#0B1210" stroke-width="12"/>
+      <rect width="90" height="64" rx="9"/>
+      <text x="18" y="41" font-size="29" fill="#FFF9EB">.vj</text>
+    </g>
+  </g>
+</svg>

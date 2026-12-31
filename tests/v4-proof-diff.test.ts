@@ -65,8 +65,34 @@ it('exports reproducible, escaped offline evidence',async()=>{
 
 it.skipIf(!existsSync('dist/sw.js'))('keeps all deployed files below 25 MiB and large engines out of precache',()=>{
   const sw=readFileSync('dist/sw.js','utf8');
-  expect(sw).not.toMatch(/\burl\s*:\s*['"][^'"]*(?:ort-wasm|onnx|tesseract|c2pa)/i);
+  const urls = [...sw.matchAll(/\burl\s*:\s*["']([^"']+)["']/g)].map(match => match[1]!);
+  expect(urls).toEqual(expect.arrayContaining(['index.html', 'manifest.webmanifest', 'favicon.svg',
+    'pwa-192x192.png', 'pwa-512x512.png', expect.stringMatching(/^assets\/index-.*\.js$/),
+    expect.stringMatching(/^assets\/Home-.*\.js$/), expect.stringMatching(/\.css$/)]));
+  const excluded = /worker\.min|\.worker-|pdfkit|three-|View-|CanvasViewport-|AiDetection-|ort-wasm|onnx|tesseract|c2pa|\.(wasm|webm|mp4)$/i;
+  expect(urls.filter(url => excluded.test(url))).toEqual([]);
+  const ocrWorker = readFileSync('node_modules/tesseract.js/dist/worker.min.js');
+  for (const url of urls.filter(url => url.endsWith('.js'))) {
+    expect(readFileSync(join('dist',url)).equals(ocrWorker), url).toBe(false);
+  }
   for(const entry of readdirSync('dist',{recursive:true,withFileTypes:true})){
     if(entry.isFile()) expect(statSync(join(entry.parentPath,entry.name)).size,entry.name).toBeLessThan(25*1024**2);
+  }
+});
+
+it.skipIf(!existsSync('dist/sw.js'))('routes every emitted tool script and WASM asset through same-origin CacheFirst', () => {
+  const sw = readFileSync('dist/sw.js','utf8');
+  const route = sw.split('registerRoute(').find(part => part.includes('vajrapix-tools'));
+  expect(route).toContain('sameOrigin');
+  expect(route).toContain('CacheFirst');
+  // Exercise the actual path expression serialized by Workbox against the build output.
+  const pattern = route?.match(/\/(\^.+?\$)\/\.test\(/)?.[1];
+  expect(pattern).toBeDefined();
+  const matches = new RegExp(pattern!);
+  for (const name of readdirSync('dist/assets').filter(name => /\.(js|wasm)$/.test(name))) {
+    expect('/assets/' + name).toMatch(matches);
+  }
+  for (const path of ['/assets/unhashed.js', '/demos/inspector.webm', '/outside/tool-12345678.js']) {
+    expect(path).not.toMatch(matches);
   }
 });

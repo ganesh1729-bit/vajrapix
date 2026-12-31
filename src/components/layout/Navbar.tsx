@@ -1,6 +1,6 @@
 import { Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun, X } from 'lucide-react';
 import { ToolLinks, UtilityFooter } from './ToolLinks';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { tool, type PageId } from '../../config/tools';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { AiModelsDrawer, ModelTrigger } from '../common/AiModelsDrawer';
@@ -25,6 +25,7 @@ export function Navbar({ children }: { children: ReactNode }) {
   const preview = useWorkspaceStore(s => s.previewUrl);
   const clear = useWorkspaceStore(s => s.clearImage);
   const [modal, open] = useState<'search' | 'menu' | null>(null);
+  const imageTrigger = useRef<HTMLElement>(null);
   const close = () => open(null);
   const go = useCallback((id: PageId) => { open(null); navigate(id); }, [navigate]);
   useEffect(() => {
@@ -75,11 +76,15 @@ export function Navbar({ children }: { children: ReactNode }) {
         </h1>
         {preview && <div className="order-last flex w-full flex-wrap items-center gap-1 sm:order-none sm:w-auto">
           <details className="relative" onKeyDown={e => {
-            if (e.key === 'Escape') e.currentTarget.open = false;
+            if (e.key === 'Escape' && e.currentTarget.open) {
+              e.preventDefault();
+              e.currentTarget.open = false;
+              imageTrigger.current?.focus();
+            }
           }} onBlur={e => {
             if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false;
           }}>
-            <summary className="cursor-pointer rounded-control border border-border-subtle bg-surface-1 px-3 py-2 text-sm font-semibold">Open image</summary>
+            <summary ref={imageTrigger} className="cursor-pointer rounded-control border border-border-subtle bg-surface-1 px-3 py-2 text-sm font-semibold">Open image</summary>
             <div className="absolute left-0 top-full z-40 mt-1 grid w-60 gap-2 rounded-panel border border-border-subtle bg-surface-1 p-3 shadow-lg"
               onClick={e => { if ((e.target as Element).closest('button')) e.currentTarget.closest('details')!.open = false; }}>
               <Dropzone className="inline-flex bg-surface-1">Choose image</Dropzone>

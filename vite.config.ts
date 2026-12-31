@@ -10,6 +10,30 @@ import type { Plugin, PreviewServer, ViteDevServer } from 'vite';
 const assetSizeLimit = 25 * 1024 * 1024;
 const ortWasmAsset = /(?:^|\/)ort-wasm-[\w.-]+\.wasm$/;
 
+// Follow only static imports of the entry and the lazy homepage. Worker builds
+// and other dynamic imports must first be requested by the user.
+const shellScripts = new Set<string>();
+function collectShellScripts(): Plugin {
+  return {
+    name: 'collect-shell-scripts',
+    apply: 'build',
+    generateBundle(_, bundle) {
+      shellScripts.clear();
+      function visit(name: string) {
+        const chunk = bundle[name];
+        if (chunk?.type !== 'chunk' || shellScripts.has(name)) return;
+        shellScripts.add(name);
+        chunk.imports.forEach(visit);
+      }
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type === 'chunk' && (chunk.isEntry || chunk.facadeModuleId?.endsWith('/features/home/Home.tsx'))) {
+          visit(chunk.fileName);
+        }
+      }
+    },
+  };
+}
+
 function omitOrtWasm(): Plugin {
   return {
     name: 'omit-cdn-ort-wasm',
@@ -50,8 +74,8 @@ function verifyCloudflareAssets(): Plugin {
           }
         }
         const serviceWorker = await readFile(join(outDir, 'sw.js'), 'utf8');
-        if (/\burl\s*:\s*['"][^'"]*(?:(?:ort-wasm|onnx|tesseract|c2pa)[^'"]*|\.(?:mp4|webm))['"]/i.test(serviceWorker)) {
-          this.error('sw.js must exclude inference runtimes and videos from its precache.');
+        if (/\burl\s*:\s*['"][^'"]*(?:(?:worker\.min|\.worker-|pdfkit|three-|ort-wasm|onnx|tesseract|c2pa|View-)[^'"]*|\.(?:wasm|mp4|webm))['"]/i.test(serviceWorker)) {
+          this.error('sw.js must exclude on-demand tools, workers and videos from its precache.');
         }
       },
     },
@@ -80,8 +104,14 @@ export default defineConfig({
     omitOrtWasm(),
     react(),
     tailwindcss(),
+    collectShellScripts(),
     VitePWA({
       registerType: 'autoUpdate',
+      integration: {
+        beforeBuildServiceWorker({ workbox }) {
+          workbox.globPatterns?.push(...shellScripts);
+        },
+      },
       manifest: {
         name: 'vajrapix',
         short_name: 'vajrapix',
@@ -99,14 +129,14 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: '/index.html',
-        // Only cache large inference runtimes when the corresponding engine is used.
-        globIgnores: ['**/*ort-wasm*', '**/*onnx*', '**/*tesseract*', '**/*c2pa*', '**/*.{webm,mp4}', 'showcase/*.{jpg,png}'],
+        globPatterns: ['index.html', 'registerSW.js', 'manifest.webmanifest', '*.svg', 'pwa-*.png',
+          'vj-file-*.png', 'showcase/*.webp', 'assets/*.css', 'assets/*-latin-*.woff2'],
+        globIgnores: ['**/worker.min*.js', '**/*.worker-*.js', '**/*{ort-wasm,onnx,tesseract,c2pa,pdfkit,three-}*'],
         runtimeCaching: [{
-          urlPattern: /\/assets\/(?:tesseract-core-[\w.-]+\.js|c2pa[\w.-]+\.(?:wasm|js))$/,
+          urlPattern: ({ sameOrigin, url }) => sameOrigin && /^\/assets\/[\w.-]+-[\w-]{8}\.(js|wasm)$/.test(url.pathname),
           handler: 'CacheFirst',
-          options: { cacheName: 'vajrapix-ai-runtimes', expiration: { maxEntries: 4 } },
+          options: { cacheName: 'vajrapix-tools', expiration: { maxEntries: 128 } },
         }],
-        globPatterns: ['**/*.{js,css,html,svg,png,webp,wasm,woff,woff2,webmanifest}'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       },
     }),

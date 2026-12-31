@@ -38,7 +38,9 @@ function Story({ id, number }: {id: Exhibit; number: number}) {
   const [, , title, badge, ...steps] = exhibits[id];
   const [active, toggle] = useState(false);
   return <article className="story" data-photo-side={number % 2 ? 'left' : 'right'}>
-    <button aria-label={'Preview ' + badge} aria-pressed={active} onClick={() => toggle(!active)}
+    <button aria-label={'Preview ' + badge} aria-pressed={active} onClick={() => toggle(value => !value)}
+      onPointerEnter={e => { if (e.pointerType === 'mouse') toggle(true); }}
+      onPointerLeave={e => { if (e.pointerType === 'mouse') toggle(false); }}
       className="story-photo rounded-table text-white">
       <span className="relative block aspect-[3/2] overflow-hidden rounded-control">
         <Preview id={id} active={active} />

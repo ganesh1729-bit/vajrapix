@@ -12,6 +12,7 @@ it('offers all seven workbenches with three steps and a local sample', () => {
   for (const label of ['Choose image', 'Watch Tools in Action', 'Verify in DevTools', 'href="/privacy"',
     'How Forensics &amp; AI Work', '0 bytes uploaded']) expect(html).toContain(label);
   expect(html.match(/Open Tool/g)).toHaveLength(7);
+  expect(html).not.toMatch(/Built by|GaneshKagarwal/);
   expect(html.match(/Try with Sample Photo/g)).toHaveLength(7);
   expect(html.match(/<li /g)).toHaveLength(21);
   for (const id of Object.keys(exhibits) as Exhibit[]) {

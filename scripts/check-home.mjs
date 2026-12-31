@@ -8,13 +8,20 @@ try {
   const server = await preview({preview:{host:'127.0.0.1',port:0,open:false}});
   try {
     const origin = new URL(server.resolvedUrls.local[0]).origin;
-    const page = await browser.newPage({serviceWorkers:'block',viewport:{width:1440,height:960}});
-    const failures = [], media = [], workers = [];
+    const page = await browser.newPage({serviceWorkers:'allow',hasTouch:true,viewport:{width:1440,height:960}});
+    const failures = [], media = [], workers = [], startup = [];
+    const context = page.context();
+    context.on('request', request => {
+      const url = new URL(request.url());
+      if (!/^https?:$/.test(url.protocol)) return;
+      if (url.origin !== origin || request.method() !== 'GET') failures.push(request.url());
+      startup.push(url.pathname);
+    });
     page.on('pageerror', e => failures.push(e.message));
     page.on('worker', worker => workers.push(worker.url()));
     page.setDefaultTimeout(15000);
     let offlineVideo = false;
-    await page.route('**/*', route => {
+    await context.route('**/*', route => {
       const request = route.request();
       const url = new URL(request.url());
       if (url.origin !== origin || request.method() !== 'GET') {
@@ -33,9 +40,29 @@ try {
       await button('Play demo').waitFor();
     };
     await home();
+    await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
     await page.evaluate(() => document.fonts.ready);
     assert.deepEqual(workers, []);
     assert.deepEqual(media, []);
+    const heavy = /(?:worker\.min|\.worker-|View-|AiDetection-|CanvasViewport-|pdfkit|three-|ort-wasm|onnx|tesseract|c2pa|\.(?:wasm|webm|mp4)$)/i;
+    assert.deepEqual(startup.filter(path => heavy.test(path)), []);
+    assert.equal(await page.getByText(/Built by|GaneshKagarwal/).count(), 0);
+    console.log('Cold start with active SW',startup.filter(path => path.endsWith('.js')));
+    const cards = page.locator('.story-photo');
+    assert.equal(await cards.count(), 7);
+    for (const card of await cards.all()) {
+      await card.hover();
+      await card.getByText(/After · Show original/).waitFor();
+      await page.mouse.move(0, 0);
+      await card.getByText(/Before · Preview/).waitFor();
+    }
+    const first = cards.first();
+    for (const action of [() => first.press('Space'), () => first.tap()]) {
+      await action();
+      await first.getByText(/After · Show original/).waitFor();
+      await action();
+      await first.getByText(/Before · Preview/).waitFor();
+    }
     await button('Play demo').click();
     await page.waitForFunction(() => document.querySelector('video')?.currentTime > 0);
     await button('Pause demo').click();
@@ -48,7 +75,30 @@ try {
       await button('Try with Sample Photo →').nth(i).click();
       await page.waitForURL(origin+'/'+path);
       await page.locator('main aside').waitFor();
-      if (i === 0) await page.getByText(/Demo photographer/).first().waitFor({state:'attached'});
+      if (i === 0) {
+        const inspected = () => page.getByText(/Demo photographer/).first().waitFor({state:'attached'});
+        await inspected();
+        const trigger = page.locator('header summary', {hasText:'Open image'});
+        await trigger.press('Enter');
+        await page.keyboard.press('Tab');
+        assert(await button('Choose image').evaluate(el => el === document.activeElement));
+        await page.keyboard.press('Escape');
+        assert(await trigger.evaluate(el => el === document.activeElement && !el.parentElement.open));
+        await page.keyboard.press('Enter');
+        await button('Choose image').waitFor();
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(async () => {
+          const keys = await (await caches.open('vajrapix-tools')).keys();
+          return ['InspectorView-', 'image.worker-'].every(part => keys.some(key => key.url.includes(part)));
+        });
+        await context.setOffline(true);
+        try {
+          await home();
+          await button('Try with Sample Photo →').first().click();
+          await inspected();
+          console.log('Offline shell and cached Inspector passed');
+        } finally { await context.setOffline(false); }
+      }
       if (i === 2 || i === 3) {
         await button('? Visual Guide').click();
         const dialog = page.getByRole('dialog');
@@ -61,10 +111,11 @@ try {
       }
       console.log('Checked',path);
     }
-    await page.setViewportSize({width:375,height:800});
+    await page.setViewportSize({width:360,height:800});
     await page.emulateMedia({colorScheme:'dark'});
     await home();
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assert.deepEqual(failures, []);
+    console.log('Zero external requests or page errors');
   } finally { await server.close(); }
 } finally { await browser.close(); }

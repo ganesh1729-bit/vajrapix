@@ -24,7 +24,7 @@ export function VisualGuide({ ai = false }: {ai?: boolean}) {
     <div className="flex flex-wrap gap-2">
       {(Object.keys(lessons) as Topic[]).map(key =>
         <button key={key} aria-pressed={topic === key} onClick={() => select(key)}
-          className="rounded-full border border-border-subtle bg-surface-1 px-3 py-2 text-xs font-semibold aria-pressed:bg-ink-primary aria-pressed:text-surface-1">
+          className="rounded-full border border-border-subtle bg-surface-1 px-3 py-2 text-xs font-semibold aria-pressed:bg-accent aria-pressed:text-accent-ink">
           {key}
         </button>)}
     </div>

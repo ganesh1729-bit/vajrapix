@@ -27,7 +27,7 @@ export function LayerJogWheel({ count, index, select }: Props) {
 
   return <div ref={roller} role="slider" aria-label="Image layer" aria-orientation="vertical"
     aria-valuenow={index + 1} aria-valuemin={1} aria-valuemax={count} tabIndex={0}
-    className="jog-wheel absolute right-1 top-1/2 z-20 -translate-y-1/2 touch-none select-none"
+    className="jog-wheel touch-none select-none"
     onKeyDown={e => {
       const keys: Record<string, number> = { ArrowUp: index - 1, ArrowDown: index + 1,
         ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: count - 1 };
@@ -45,15 +45,16 @@ export function LayerJogWheel({ count, index, select }: Props) {
       const d = drag.current;
       if (d?.id !== e.pointerId) return;
       const delta = e.clientY - d.y;
-      e.currentTarget.style.setProperty('--roll', delta + 'px');
+      e.currentTarget.style.setProperty('--roll', d.start * 9 + delta * 9 / 22 + 'px');
       const next = scrubIndex(d.start, delta, count);
       if (next !== index) select(next);
     }}
     onLostPointerCapture={e => {
+      if (drag.current?.id !== e.pointerId) return;
       drag.current = null;
       e.currentTarget.style.removeProperty('--roll');
     }}>
     <div className="knurl" style={{ '--step': index * 9 + 'px' } as React.CSSProperties} />
-    <span className="block text-center font-mono text-[11px]">{index + 1} / {count}</span>
+    <span className="block rounded-full bg-surface-1 text-center font-mono text-[11px]">{index + 1} / {count}</span>
   </div>;
 }

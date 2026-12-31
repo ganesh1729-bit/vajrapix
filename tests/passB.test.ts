@@ -75,5 +75,7 @@ it('F5 removes the stack and its expansion control but keeps image navigation', 
   expect(flat).not.toMatch(/deck-layer|aria-expanded/);
   store.setState({ layers: true });
   expect(render()).toContain('deck-layer');
+  expect(render()).toMatch(/image-deck[^]*<\/button><\/div><div role="slider"[^>]*jog-wheel/);
+  expect(flat).not.toContain('jog-wheel');
   expect(render()).toContain('aria-expanded="true"');
 });

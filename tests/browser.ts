@@ -1,6 +1,6 @@
-// Exercise the real Comlink worker and browser codecs with generated data only.
+// Exercise the real Comlink worker and browser codecs with bundled and generated fixtures.
 import type * as WorkerModule from '../src/workers/workerClient';
-import type * as SampleModule from '../src/utils/sampleImage';
+import type * as PhotoTagsModule from '../src/utils/photoTags';
 import type * as PresetModule from '../src/core/sanitizer/presets';
 import { checkInteractions } from './browserInteractions.ts';
 import assert from 'node:assert/strict';
@@ -11,6 +11,8 @@ import type { ForensicParams } from '../src/types/forensics';
 const server = await createServer({
   // Vite 6 injects its development socket even with HMR off. Keep the app's
   // connect-src 'none' policy and exercise it without that dev-only connection.
+  // Warm worker dependencies up front so Vite cannot reload mid-interaction.
+  optimizeDeps: { include: ['fast-png', 'fflate', 'exifr', '@huggingface/transformers', 'idb-keyval', 'tesseract.js'] },
   plugins: [{
     name: 'offline-browser-tests',
     transform(code, id) {
@@ -46,11 +48,20 @@ try {
       const local = (path: string) => import('/src/' + path + '.ts');
       const { imageEngine: engine }: typeof WorkerModule =
         await local('workers/workerClient');
-      const { generateSampleLeakyPng }: typeof SampleModule =
-        await local('utils/sampleImage');
+      const { injectTextChunks }: typeof PhotoTagsModule =
+        await local('utils/photoTags');
       const { SANITIZE_PRESETS }: typeof PresetModule =
         await local('core/sanitizer/presets');
-      const sample = await generateSampleLeakyPng();
+      const photo = new Image();
+      photo.src = '/showcase/01-inspector.webp';
+      await photo.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = 900;
+      canvas.height = 600;
+      canvas.getContext('2d')!.drawImage(photo, 0, 0, 900, 600);
+      const blob = await new Promise<Blob>(resolve => canvas.toBlob(value => resolve(value!)));
+      const sample = { name: 'avenue.png', buffer: injectTextChunks(new Uint8Array(await blob.arrayBuffer()),
+        ['Author','GPS','Software','Comment','Camera'].map(key => [key, 'demo'])) };
       const source = await engine.decodeImageToPixels(sample.buffer);
       const report = await engine.inspectImage(sample.buffer, sample.name);
       if (!report.stats || report.stats.width !== source.width || report.sha256.length !== 64) {

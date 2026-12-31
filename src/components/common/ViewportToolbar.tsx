@@ -39,9 +39,9 @@ export const ViewportToolbar = memo(function ViewportToolbar({
           <Dropzone triggerRef={picker} className="bg-accent text-accent-ink hover:bg-accent-hover">Change Image</Dropzone>
           <SharePhoto />
         </div>
-        {/* Comparison Controls (visible when processed output exists) */}
+        {/* Reserve the split controls during peek so the held button stays under the pointer. */}
         {canCompare && (
-          <div className="flex items-center gap-2">
+          <div className={'flex items-center gap-2' + (peeking ? ' invisible' : '')}>
             <button
               type="button"
               onClick={toggleSplit}

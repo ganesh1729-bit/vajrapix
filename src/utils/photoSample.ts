@@ -1,6 +1,6 @@
 import { exhibits, poster, type Exhibit } from '../config/showcase';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
-import { injectTextChunks } from './sampleImage';
+import { injectTextChunks } from './photoTags';
 
 export async function loadPhoto(id: Exhibit) {
   const { page, revision, navigate, loadImageBuffer, setError } = useWorkspaceStore.getState();

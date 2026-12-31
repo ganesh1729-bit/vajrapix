@@ -40,7 +40,7 @@ export async function checkInteractions(page: Page): Promise<void> {
   const desktop = page.viewportSize() ?? { width: 1366, height: 768 };
   const select = async (key: string, tab: string) => {
     await page.keyboard.press(key);
-    await page.locator('nav [aria-current="page"]').filter({ hasText: tab }).waitFor();
+    await page.locator('header h1').filter({ hasText: tab }).waitFor();
   };
   assert.equal(await page.title(), 'vajrapix');
   await select('5', 'Convert');
@@ -76,7 +76,7 @@ export async function checkInteractions(page: Page): Promise<void> {
   await page.getByLabel('Hide password').click();
   await checkWidth(page);
   await select('1', 'Inspector');
-  await page.getByRole('button', { name: 'Clear', exact: true }).click();
+  await page.getByRole('button', { name: 'Clear images', exact: true }).click();
   await sendPng(page, 'drop');
   await select('2', 'Sanitizer');
   const handle = page.locator('.split-handle');
@@ -143,7 +143,7 @@ export async function checkInteractions(page: Page): Promise<void> {
   await session.detach();
   await checkWidth(page);
   await select('1', 'Inspector');
-  await page.getByRole('button', { name: 'Clear', exact: true }).click();
+  await page.getByRole('button', { name: 'Clear images', exact: true }).click();
   await sendPng(page, 'drop');
   await page.setViewportSize(desktop);
   const stage = page.locator('.photo-stage');
@@ -186,6 +186,16 @@ export async function checkInteractions(page: Page): Promise<void> {
   assert.equal(await page.getByAltText('dropped.png', { exact: true }).count(), 0);
   const tray = page.getByRole('group', { name: 'Image layers' });
   await tray.getByText('1 / 2').waitFor();
+  for (const viewport of [{ width: 360, height: 800 }, desktop]) {
+    await page.setViewportSize(viewport);
+    const wheel = page.locator('.jog-wheel');
+    await wheel.waitFor();
+    const photoBox = await page.locator('.image-deck').boundingBox();
+    const wheelBox = await wheel.boundingBox();
+    assert(photoBox && wheelBox);
+    assert(viewport.width === 360 ? wheelBox.y >= photoBox.y + photoBox.height
+      : wheelBox.x >= photoBox.x + photoBox.width);
+  }
   await tray.getByText('Hide layers').click();
   assert.equal(await page.locator('.deck-layer').count(), 0);
   await tray.getByText('Show layers (2)').click();
@@ -202,7 +212,7 @@ export async function checkInteractions(page: Page): Promise<void> {
   await tray.getByLabel('Remove current image').click();
   assert.equal(await tray.count(), 0);
   await page.getByAltText('pasted_screenshot.png', { exact: true }).waitFor();
-  await page.getByRole('button', { name: /^Clear( active image)?$/i }).click();
+  await page.getByRole('button', { name: 'Clear images' }).click();
   await page.getByRole('button', { name: /choose image/i }).waitFor();
   assert.equal(await page.getByAltText('pasted_screenshot.png', { exact: true }).count(), 0);
 }

@@ -23,25 +23,58 @@ export function Preview({ id, active }: {id: Exhibit; active: boolean}) {
   </>;
 }
 
-function Card({ id, number }: {id: Exhibit; number: number}) {
+const notes: Record<Exhibit, string> = {
+  inspector: 'Look here! GPS in the tags.',
+  sanitizer: 'One black box. Goodbye, plate!',
+  forensics: 'That neon sign looks familiar…',
+  ai: 'Does the crop change the verdict?',
+  watermark: 'A signature you can hide in plain sight.',
+  convert: 'Same street, lighter file!',
+  vault: 'A locked photo in a PNG disguise.',
+};
+
+function Story({ id, number }: {id: Exhibit; number: number}) {
   const navigate = useWorkspaceStore(s => s.navigate);
   const [, , title, badge, ...steps] = exhibits[id];
   const [active, toggle] = useState(false);
-  return <article className={'flex min-w-0 flex-col overflow-hidden rounded-panel border border-border-subtle bg-surface-1 ' +
-    (id === 'vault' ? 'md:col-span-2 md:flex-row' : '')}>
+  return <article className="story" data-photo-side={number % 2 ? 'left' : 'right'}>
     <button aria-label={'Preview ' + badge} aria-pressed={active} onClick={() => toggle(!active)}
-      onMouseEnter={() => toggle(true)} onMouseLeave={() => toggle(false)}
-      className={'relative aspect-[2/1] overflow-hidden text-white ' + (id === 'vault' ? 'md:w-1/2' : '')}>
-      <Preview id={id} active={active} />
-      <span className="absolute top-3 left-3 rounded-control bg-black/80 px-3 py-2 font-mono text-xs">{active ? '− Original' : '+ ' + badge}</span>
+      className="story-photo rounded-table text-white">
+      <span className="relative block aspect-[3/2] overflow-hidden rounded-control">
+        <Preview id={id} active={active} />
+        <span className="absolute top-3 left-3 rounded-full bg-black/80 px-3 py-2 font-mono text-xs">
+          {active ? 'After · Show original' : 'Before · Preview ' + badge} ↔
+        </span>
+      </span>
     </button>
-    <div className="flex flex-1 flex-col gap-4 p-5 lg:p-6">
-      <h3 className="text-xl font-bold tracking-tight lg:text-2xl"><span className="mr-3 font-mono text-sm text-ink-muted">0{number}</span>{title}</h3>
-      <ol className="grid flex-1 grid-cols-3 gap-3 text-sm text-ink-secondary">
-        {steps.map((step,i) => <li key={step} className="border-t border-border-subtle pt-2"><b className="mr-1 font-mono text-ink-primary">{i+1}.</b>{step}</li>)}
+    <div className="grid min-w-0 gap-5">
+      <p className="marker marker-note flex items-center gap-2">
+        <svg aria-hidden className="note-arrow shrink-0" viewBox="0 0 82 42" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round">
+          <path d="M78 5Q49 42 5 24M19 14L4 24L16 38"/>
+        </svg>
+        <span className="relative">{notes[id]}
+          <svg aria-hidden className="absolute -bottom-2 left-0 h-3 w-4/5" viewBox="0 0 200 12" preserveAspectRatio="none">
+            <path fill="currentColor" d="M1 8Q84 -3 199 5L153 6Q84 4 3 11Z"/>
+          </svg>
+        </span>
+      </p>
+      <h3 className="flex items-center gap-3 text-[clamp(1.6rem,2.65vw,2.6rem)] leading-tight font-bold tracking-tight">
+        <span className="marker relative grid h-12 w-14 shrink-0 place-items-center">0{number}
+          <svg aria-hidden className="absolute inset-0" viewBox="0 0 56 48">
+            <path d="M40 6C-2 -5 -11 49 28 44C64 39 61 -2 23 5" fill="none" stroke="currentColor" strokeWidth="3"/>
+          </svg>
+        </span>
+        <span className="relative isolate">{title}
+          <svg aria-hidden className="absolute bottom-0 -left-1 -z-10 h-2/5 w-full opacity-30" viewBox="0 0 200 20" preserveAspectRatio="none">
+            <path fill="var(--paint)" d="M0 5L199 0L194 6L200 12L8 20L11 17L2 18Z"/>
+          </svg>
+        </span>
+      </h3>
+      <ol className="grid gap-2 text-sm text-ink-secondary lg:text-base">
+        {steps.map((step,i) => <li key={step} className="flex gap-3"><b className="font-mono text-accent">0{i+1}</b>{step}</li>)}
       </ol>
-      <div className="flex flex-wrap items-center gap-x-5">
-        <button onClick={() => navigate(id)} className="rounded-control bg-ink-primary px-4 py-3 text-sm font-bold text-surface-1 hover:opacity-80">Open Tool</button>
+      <div className="flex flex-wrap items-center gap-3">
+        <button onClick={() => navigate(id)} className="rounded-control bg-accent px-5 py-3 text-sm font-bold text-accent-ink hover:bg-accent-hover">Open Tool</button>
         <PhotoButton id={id} />
       </div>
     </div>
@@ -49,7 +82,7 @@ function Card({ id, number }: {id: Exhibit; number: number}) {
 }
 
 export function Showcase() {
-  return <div className="grid gap-5 md:grid-cols-2">
-    {(Object.keys(exhibits) as Exhibit[]).map((id,i) => <Card key={id} id={id} number={i+1} />)}
+  return <div>
+    {(Object.keys(exhibits) as Exhibit[]).map((id,i) => <Story key={id} id={id} number={i+1} />)}
   </div>;
 }

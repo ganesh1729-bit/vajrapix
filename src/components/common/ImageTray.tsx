@@ -27,18 +27,20 @@ export function ImageTray({ children, zoomed }: { children: ReactNode; zoomed: b
   }, [cycle, scrollable]);
 
   return <>
-    <div ref={deck} className="image-deck relative" style={{ marginBottom: layers.length * 10 }}>
-      {layers.map(({ previewUrl, name }, i) => {
-        const depth = i + 1;
-        return <button key={previewUrl} aria-label={'Select ' + name} title={name}
-          className="deck-layer absolute inset-0 overflow-hidden rounded-table border border-border-ink bg-surface-canvas"
-          style={{ transform: `translate3d(0,${depth * 10}px,${-depth * 2}px) scale(${1 - depth * 0.04}) rotateX(${depth * 1.5}deg)` }}
-          onClick={() => void select(previewUrl)}>
-          <img src={previewUrl} alt="" draggable={false} className="size-full object-cover object-bottom"
-            style={{ opacity: 1 - depth * 0.11 }} />
-        </button>;
-      })}
-      {children}
+    <div className="layer-frame">
+      <div ref={deck} className="image-deck relative" style={{ marginBottom: layers.length * 10 }}>
+        {layers.map(({ previewUrl, name }, i) => {
+          const depth = i + 1;
+          return <button key={previewUrl} aria-label={'Select ' + name} title={name}
+            className="deck-layer absolute inset-0 overflow-hidden rounded-table border border-border-ink bg-surface-canvas"
+            style={{ transform: `translate3d(0,${depth * 10}px,${-depth * 2}px) scale(${1 - depth * 0.04}) rotateX(${depth * 1.5}deg)` }}
+            onClick={() => void select(previewUrl)}>
+            <img src={previewUrl} alt="" draggable={false} className="size-full object-cover object-bottom"
+              style={{ opacity: 1 - depth * 0.11 }} />
+          </button>;
+        })}
+        {children}
+      </div>
       {expanded && count > 1 && <LayerJogWheel count={count} index={index} select={next => {
         const target = history[next > index ? next - 1 : next];
         if (next !== index && target) void select(target.previewUrl);

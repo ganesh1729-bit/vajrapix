@@ -16,15 +16,6 @@ export const MODEL_PRESETS: readonly Readonly<ModelPreset>[] = [
     tradeoffs: 'Larger download and more memory. Uses higher precision to reduce quantization errors.',
   },
   {
-    id: 'distilled-vit', task: 'ai-detect', name: 'Distilled ViT', focus: 'Ultra-Light',
-    modelId: 'onnx-community/ai-image-detect-distilled-ONNX',
-    pipelineTask: 'image-classification', dtype: 'q8', approxSizeMb: 15,
-    license: 'MIT', isCommercialSafe: true, isDefault: false, speedTier: 'fast',
-    description: 'A lightweight classifier that looks for signs of AI generation.',
-    bestFor: 'Fast checks on phones and slow connections.',
-    tradeoffs: 'May miss newer 2025–2026 generators, particularly after editing.',
-  },
-  {
     id: 'smogy-swin', task: 'ai-detect', name: 'SMOGY Swin', focus: 'Art & newer generators · Non-commercial',
     modelId: 'onnx-community/SMOGY-Ai-images-detector-ONNX',
     pipelineTask: 'image-classification', dtype: 'q4f16', wasmDtype: 'q8',
@@ -143,7 +134,13 @@ function normalizePreferences(value: unknown): AiModelPreferences {
 
 export function loadAiModelPreferences(): AiModelPreferences {
   try {
-    return normalizePreferences(JSON.parse(globalThis.localStorage.getItem(storageKey) ?? 'null'));
+    const stored = JSON.parse(globalThis.localStorage.getItem(storageKey) ?? 'null');
+    const prefs = normalizePreferences(stored);
+    if (stored?.selectedPresetIds?.['ai-detect'] && !prefs.selectedPresetIds['ai-detect']) {
+      prefs.selectedPresetIds['ai-detect'] = resolveActiveModel('ai-detect').id;
+      saveAiModelPreferences(prefs);
+    }
+    return prefs;
   } catch {
     return normalizePreferences(null);
   }

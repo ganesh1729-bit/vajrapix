@@ -24,33 +24,35 @@ function Picker({ task }: { task: AiTaskId }) {
   const options = models.filter(m => m.task === task);
   return <fieldset className="space-y-2" disabled={!!busy}>
     <legend className="mb-2 text-base font-bold">{titles[task]}</legend>
-    {options.map(m => {
-      const selected = m.id === current.id;
-      const cached = modelCacheStatus[cacheKey(m)]?.cached;
-      return <div key={m.id} className={'space-y-2 rounded-panel border p-3 ' +
-        (selected ? 'border-accent bg-accent-soft' : 'border-border-subtle bg-surface-1')}>
-        <label className="block cursor-pointer space-y-2">
-          <span className="flex items-start gap-2 font-semibold">
-            <input type="radio" className="mt-1 accent-accent" checked={selected} name={task} onChange={() => choose(m)} />
-            {m.name}
-            {m.isDefault && ' · Default'}
-          </span>
-          <span className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="rounded-control border px-1.5">{m.license}</span>
-            <span className="font-mono">{modelSize(m)}</span>
-            {m.focus ?? m.speedTier}
-          </span>
-          <span className="block">{m.description}</span>
-          <span className="block text-xs"><b>Best for</b> · {m.bestFor}</span>
-          <span className="block text-xs"><b>Tradeoffs</b> · {m.tradeoffs}</span>
-        </label>
-        <div className="flex items-center justify-between text-xs">
-          <span>{cached ? 'Cached · Offline' : cached === false ? 'Not cached' : 'Cache status pending'}</span>
-          <button type="button" disabled={cached === false} className="cursor-pointer underline disabled:opacity-50"
-            onClick={() => void clearModelCache(m)}>Delete Cache</button>
-        </div>
-      </div>;
-    })}
+    <div className={task === 'ai-detect' ? 'grid gap-2 md:grid-cols-3' : 'grid gap-2'}>
+      {options.map(m => {
+        const selected = m.id === current.id;
+        const cached = modelCacheStatus[cacheKey(m)]?.cached;
+        return <div key={m.id} className={'flex min-w-0 flex-col gap-2 rounded-panel border p-3 ' +
+          (selected ? 'border-accent bg-accent-soft' : 'border-border-subtle bg-surface-1')}>
+          <label className="block flex-1 cursor-pointer space-y-2">
+            <span className="flex items-start gap-2 font-semibold">
+              <input type="radio" className="mt-1 accent-accent" checked={selected} name={task} onChange={() => choose(m)} />
+              {m.name}
+              {m.isDefault && ' · Default'}
+            </span>
+            <span className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="rounded-control border px-1.5">{m.license}</span>
+              <span className="font-mono">{modelSize(m)}</span>
+              {m.focus ?? m.speedTier}
+            </span>
+            <span className="block">{m.description}</span>
+            <span className="block text-xs"><b>Best for</b> · {m.bestFor}</span>
+            <span className="block text-xs"><b>Tradeoffs</b> · {m.tradeoffs}</span>
+          </label>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span>{cached ? 'Cached · Offline' : cached === false ? 'Not cached' : 'Cache status pending'}</span>
+            <button type="button" disabled={cached === false} className="cursor-pointer underline disabled:opacity-50"
+              onClick={() => void clearModelCache(m)}>Delete Cache</button>
+          </div>
+        </div>;
+      })}
+    </div>
     {task !== 'pii-ocr' && <details className="rounded-control bg-surface-2 p-3">
       <summary className="cursor-pointer font-semibold">Advanced · Custom Model ID</summary>
       <p className="my-2 text-xs">Enter a compatible Transformers.js ONNX repository on Hugging Face, such as onnx-community/model-name. Runs download directly in your browser with zero photo uploads.</p>
@@ -92,7 +94,7 @@ export function AiModelsDrawer() {
     }
   }, [open]);
   return <dialog ref={dialog} onClose={() => useAiStore.setState({ open: false })} aria-labelledby="model-title"
-    className="fixed inset-y-0 mr-0 ml-auto h-dvh max-h-dvh w-full max-w-md overflow-y-auto bg-surface-0 text-ink-primary backdrop:bg-matrix/60">
+    className="fixed inset-y-0 mr-0 ml-auto h-dvh max-h-dvh w-full max-w-5xl overflow-y-auto bg-surface-0 text-ink-primary backdrop:bg-matrix/60">
     <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border-subtle bg-surface-0 p-4">
       <h2 id="model-title" className="text-lg font-bold">Local AI Models</h2>
       <button aria-label="Close AI Models" className="cursor-pointer p-2" onClick={() => dialog.current?.close()}><X size={18} /></button>

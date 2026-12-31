@@ -180,7 +180,7 @@ export const CanvasViewport = memo(function CanvasViewport({ overlayRef }: { ove
       style={{ '--ratio': (width || 1) / (height || 1), '--native': (width || 1) * zoom + 'px' } as React.CSSProperties}>
       <ViewportToolbar picker={picker}
         peek={hasOutput ? peek.handlers : undefined} peeking={original}
-        canCompare={canCompare && !original}
+        canCompare={canCompare}
         showSplit={showSplit} toggleSplit={toggleSplit}
         compareSplit={compareSplit} setCompareSplit={setCompareSplit}
         zoom={zoom} setZoom={adjustZoom} fitToStage={fitToStage}

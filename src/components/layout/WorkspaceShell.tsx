@@ -3,7 +3,6 @@ import { StageOverlay } from '../common/stageOverlay';
 import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { tool } from '../../config/tools';
-import { SampleButton } from '../common/SampleButton';
 import { Dropzone } from '../common/Dropzone';
 import { PhotoButton } from '../common/PhotoButton';
 import { InlineErrorBanner } from '../common/ToastBanner';
@@ -38,7 +37,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
       <h2 className="text-2xl font-bold">{entry.label}</h2>
       <p className="text-sm text-ink-secondary">{entry.shortDescription}. Drop an image here or paste from your clipboard.</p>
       <Dropzone className="inline-flex bg-surface-1">Choose image</Dropzone>
-      {page === 'inspector' || page === 'forensics' ? <PhotoButton id={page}/> : <SampleButton />}
+      {(page === 'inspector' || page === 'forensics') && <PhotoButton id={page}/>}
       {(page === 'ai' || page === 'forensics') && <GuideButton ai={page === 'ai'} />}
     </section> : <div className="flex min-w-0 flex-col items-start gap-4 lg:flex-row">
       <div data-layers={layers} className="w-full min-w-0 lg:sticky lg:top-4 xl:top-20 lg:flex-1">

@@ -1,42 +1,94 @@
+import { useState } from 'react';
 import { CheckCircle2, CircleMinus, ShieldCheck } from 'lucide-react';
+import guide from '../../../docs/PRIVACY.md?raw';
+import { useAiStore } from '../../store/useAiStore';
 import { capabilities } from './capabilities';
 
+const [intro, ...sections] = guide.replaceAll('\r', '').trim().split(/^## /m);
+const filter = '-domain:localhost';
+
+function NetworkFilter() {
+  const [status, setStatus] = useState('');
+  return <div className="flex flex-wrap items-center gap-3">
+    <code className="rounded-control bg-surface-2 p-2 select-all">{filter}</code>
+    <button className="font-bold text-accent underline" onClick={async () => {
+      try { await navigator.clipboard.writeText(filter); setStatus('Copied'); }
+      catch { setStatus('Select the filter and copy it manually.'); }
+    }}>Copy filter</button>
+    <span role="status">{status}</span>
+  </div>;
+}
+
+function CacheControl() {
+  const busy = useAiStore(s => s.busy);
+  const [status, setStatus] = useState('');
+  return <div className="flex flex-wrap items-center gap-3">
+    <button className="rounded-control border border-border-subtle bg-surface-1 px-4 py-3 font-semibold" disabled={!!busy}
+      onClick={async () => {
+        setStatus('Clearing…');
+        await useAiStore.getState().clearModelCache();
+        setStatus(useAiStore.getState().error ?? 'Catalog cache cleared. Run a model to download it again.');
+      }}>Clear All Cached Models</button>
+    <span role="status">{status}</span>
+  </div>;
+}
+
+// The shared guide uses only paragraphs and three-column Markdown tables.
+// Render every cell as text, including any code-like content.
+function Block({ text }: { text: string }) {
+  if (!text.includes('\n--- |')) return <p>{text}</p>;
+  const [head, , ...rows] = text.split('\n');
+  return <div className="overflow-x-auto rounded-table border border-border-subtle">
+    <table className="w-full min-w-[36rem] text-left text-sm leading-relaxed">
+      <thead className="bg-surface-2"><tr>{head?.split(' | ').map(cell =>
+        <th key={cell} scope="col" className="p-3">{cell}</th>)}</tr></thead>
+      <tbody>{rows.map(row => {
+        const [name, ...cells] = row.split(' | ');
+        return <tr key={name} className="border-t border-border-subtle align-top">
+          <th scope="row" className="w-1/4 p-3 font-semibold [overflow-wrap:anywhere]">{name}</th>
+          {cells.map(cell => <td key={cell} className="p-3 text-ink-secondary">{cell}</td>)}
+        </tr>;
+      })}</tbody>
+    </table>
+  </div>;
+}
+
 export function PrivacyView() {
+  const checks = typeof window === 'undefined' ? {} : capabilities(window);
   return <>
     <section className="terminal space-y-4">
       <div className="flex items-center gap-2 font-semibold tracking-wide text-signal">
         <ShieldCheck size={22} /> 0 BYTES UPLOADED
       </div>
       <h2 className="font-sans text-3xl font-bold tracking-tight text-white sm:text-4xl">Your files stay on this device</h2>
-      <p className="max-w-prose text-sm leading-relaxed">Vajrapix processes images locally in your browser.
-        Your photos, metadata, passwords and reports stay on this device.</p>
+      <p className="max-w-prose text-sm leading-relaxed">{intro?.split('\n\n')[1]}</p>
     </section>
-    <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-      <div className="grid gap-6">
-        <section>
-          <h2>What the network is used for</h2>
-          <p className="max-w-prose">Your browser downloads the app and caches it for offline use.
-            When you run an AI tool, it may download model weights from Hugging Face and ONNX Runtime files from jsDelivr.
-            Running OCR may download language data.
-            Clearing site data can trigger new downloads. External links open sites with their own privacy policies.</p>
-        </section>
-        <section>
-          <h2>Limitations</h2>
-          <p className="max-w-prose">Large images can exhaust browser memory. File formats and export quality depend on browser codecs.
-            AI classifiers can misidentify both real and generated images. Treat scores as clues and check the source independently.</p>
-        </section>
-      </div>
-      <section>
-        <h2>Browser Capabilities</h2>
-        <p className="max-w-prose">These checks show which features your browser supports. Some still require permission or compatible hardware.</p>
-        <ul className="mt-4">
-          {Object.entries(capabilities(window)).map(([label, supported]) =>
-            <li key={label} className="flex items-center gap-2 border-t border-border-subtle py-2.5">
-              {supported ? <CheckCircle2 size={16} className="shrink-0 text-accent" /> : <CircleMinus size={16} className="shrink-0" />}
-              {label}<span className="ml-auto font-mono text-xs text-ink-secondary">{supported ? 'Available' : 'Unavailable'}</span>
-            </li>)}
-        </ul>
-      </section>
-    </div>
+    <section>
+      <h2>Privacy engineering</h2>
+      {sections.map((part, i) => {
+        const [title, ...blocks] = part.trim().split(/\n\n+/);
+        return <details key={title} open={i === 0} className="border-t border-border-subtle">
+          <summary className="py-4 font-semibold marker:text-accent">
+            <span className="mx-2 font-mono text-xs text-accent">0{i+1}</span>{title}
+          </summary>
+          <div className="space-y-4 pb-5 text-sm">
+            {blocks.map(block => <Block key={block} text={block} />)}
+            {title?.startsWith('Memory') && <CacheControl />}
+            {title?.startsWith('Verify') && <NetworkFilter />}
+          </div>
+        </details>;
+      })}
+    </section>
+    <section>
+      <h2>Browser Capabilities</h2>
+      <p>These local checks show browser support. Some tools also require permission or compatible hardware.</p>
+      <ul className="mt-4 grid gap-x-6 lg:grid-cols-2">
+        {Object.entries(checks).map(([label, supported]) =>
+          <li key={label} className="flex items-center gap-2 border-t border-border-subtle py-2.5">
+            {supported ? <CheckCircle2 size={16} className="shrink-0 text-accent" /> : <CircleMinus size={16} className="shrink-0" />}
+            {label}<span className="ml-auto font-mono text-xs text-ink-secondary">{supported ? 'Available' : 'Unavailable'}</span>
+          </li>)}
+      </ul>
+    </section>
   </>;
 }

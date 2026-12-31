@@ -1,7 +1,6 @@
 import { ImageUp, ShieldCheck } from 'lucide-react';
 import { PhotoButton } from '../../components/common/PhotoButton';
 import { Dropzone } from '../../components/common/Dropzone';
-import { SampleButton } from '../../components/common/SampleButton';
 import { VisualGuide } from '../../components/common/VisualGuide';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { Showcase } from './Showcase';
@@ -36,7 +35,7 @@ function Privacy() {
 
 export default function Home() {
   return <div className="space-y-12 pb-8 lg:space-y-16">
-    <section className="grid items-center gap-6 pt-4 lg:grid-cols-[1.12fr_1fr] lg:pt-8">
+    <section className="home-hero grid items-center gap-6 pt-4 lg:grid-cols-[1.12fr_1fr] lg:pt-8">
       <div className="space-y-5">
         <p className="flex items-center gap-2 font-mono text-xs font-semibold tracking-wider uppercase">
           <ShieldCheck size={18}/> Local image lab
@@ -50,7 +49,6 @@ export default function Home() {
         <div><h2 className="text-2xl font-bold tracking-tight">Drop an image here</h2>
           <p className="mt-2 text-sm text-ink-secondary">or paste with Ctrl / ⌘ + V</p></div>
         <div className="flex flex-wrap justify-center gap-2"><Dropzone className="bg-accent text-accent-ink hover:bg-accent-hover"/></div>
-        <SampleButton />
       </div>
     </section>
     <section className="space-y-6">

@@ -71,9 +71,9 @@ export function AiDetection({ result }: { result?: AiDetectionResult }) {
     <Breakdown result={result} />
     <section className="space-y-2">
       <h3 className="font-semibold">3 · Switch Model</h3>
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid gap-2 sm:grid-cols-3">
         {presets.map(m => <button key={m.id} type="button" disabled={!!busy} aria-pressed={current.id === m.id}
-          className="cursor-pointer rounded-control border border-border-subtle p-2.5 text-left hover:bg-surface-2 aria-pressed:border-accent aria-pressed:bg-accent-soft disabled:opacity-60"
+          className="flex min-w-0 cursor-pointer flex-col gap-2 rounded-control border border-border-subtle p-2.5 text-left hover:bg-surface-2 aria-pressed:border-accent aria-pressed:bg-accent-soft disabled:opacity-60"
           onClick={() => choose(m)}>
           <strong className="block text-xs">{m.name}</strong>
           <span className="block text-xs">{m.focus}</span>

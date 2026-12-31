@@ -1,6 +1,5 @@
 import { Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun, X } from 'lucide-react';
 import { ToolLinks, UtilityFooter } from './ToolLinks';
-import { SampleButton } from '../common/SampleButton';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { tool, type PageId } from '../../config/tools';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
@@ -84,7 +83,6 @@ export function Navbar({ children }: { children: ReactNode }) {
             <div className="absolute left-0 top-full z-40 mt-1 grid w-60 gap-2 rounded-panel border border-border-subtle bg-surface-1 p-3 shadow-lg"
               onClick={e => { if ((e.target as Element).closest('button')) e.currentTarget.closest('details')!.open = false; }}>
               <Dropzone className="inline-flex bg-surface-1">Choose image</Dropzone>
-              <SampleButton />
             </div>
           </details>
           <button title="Clear images" aria-label="Clear images" className={utility} onClick={clear}><X size={16} /></button>

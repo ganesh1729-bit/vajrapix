@@ -1,15 +1,10 @@
 import { checkedWeights } from './modelDownload';
 
-export const workerPolicy = "script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net/npm/; worker-src 'self' blob:; connect-src 'self' https://huggingface.co https://cdn-lfs.huggingface.co https://*.hf.co https://cdn.jsdelivr.net/npm/";
-
-function isOrtRuntime(url: URL) {
-  return url.origin === 'https://cdn.jsdelivr.net' && !url.search
-    && /^\/npm\/onnxruntime-web@[\w.-]+\/dist\/ort-wasm-[\w.-]+\.(?:mjs|wasm)$/.test(url.pathname);
-}
+export const workerPolicy = "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://huggingface.co https://cdn-lfs.huggingface.co https://*.hf.co";
 
 function trusted(url: URL) {
   return url.protocol === 'https:' && !url.port && (url.hostname === 'huggingface.co'
-    || url.hostname === 'cdn-lfs.huggingface.co' || url.hostname.endsWith('.hf.co') || isOrtRuntime(url));
+    || url.hostname === 'cdn-lfs.huggingface.co' || url.hostname.endsWith('.hf.co'));
 }
 
 // Worker scripts have their own CSP. Only allow automatic redirects when the
@@ -38,8 +33,12 @@ export async function modelFetch(input: RequestInfo | URL, init?: RequestInit) {
     // Cache Storage owns the verified copy. A repair must bypass the HTTP cache.
     method: request.method, headers, signal: request.signal, cache: weights ? 'no-store' : request.cache,
     credentials: 'omit', referrerPolicy: 'no-referrer',
-    redirect: !isOrtRuntime(url) && await redirectsProtected() ? 'follow' : 'error',
+    redirect: await redirectsProtected() ? 'follow' : 'error',
   });
   if (response.url && !trusted(new URL(response.url))) throw new Error('Blocked model redirect.');
+  // Transformers probes file size with a one-byte range before the full GET.
+  // Only that explicit probe may receive partial content, never a model load.
+  if (weights && range === 'bytes=0-0' && response.status === 206 &&
+      response.headers.get('content-length') === '1') return response;
   return weights ? checkedWeights(response) : response;
 }

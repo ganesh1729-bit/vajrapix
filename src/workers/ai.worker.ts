@@ -1,3 +1,5 @@
+import { modelFetch } from '../core/ai/modelNetwork';
+import { limit, modelUrl } from '../core/ai/customSpec';
 import * as Comlink from 'comlink';
 import { runAiDetection } from '../core/ai/aiImageDetector';
 import { runDepthEstimation } from '../core/ai/depthEstimator';
@@ -26,6 +28,17 @@ function inference<O, R>(run: (input: ImageInput, options: O, emit?: Progress) =
 }
 
 const api = {
+  download: (source: string) => enqueue(async () => {
+    const url = modelUrl(source);
+    if (new URL(url).origin !== 'https://huggingface.co') throw Error('onnx.url');
+    const response = await modelFetch(url);
+    if (Number(response.headers.get('content-length')) > limit) {
+      await response.body?.cancel();
+      throw Error('onnx.invalid');
+    }
+    const buffer = await response.arrayBuffer();
+    return Comlink.transfer(buffer, [buffer]);
+  }),
   piiBoxesToRedactionStrokes,
   getCapabilities,
   getCacheStatus: (...args: Parameters<typeof getCacheStatus>) => enqueue(() => getCacheStatus(...args)),

@@ -100,8 +100,9 @@ it.each([
   expect(detectOS(agent)).toBe(expected);
   const list = downloads(agent, '');
   expect(list).toHaveLength(4);
-  expect(list.find(item => item.recommended)?.platform).toBe(expected);
-  if (expected) expect(list[0]?.platform).toBe(expected);
+  const available = expected === 'Windows' || expected === 'Android';
+  expect(list.find(item => item.recommended)?.platform).toBe(available ? expected : undefined);
+  if (available) expect(list[0]?.platform).toBe(expected);
   expect(list.flatMap(item => item.assets).every(item => item.url === releases)).toBe(true);
 });
 
@@ -111,7 +112,6 @@ it('matches release names and keeps unsigned APKs off direct download links', ()
   expect(downloads('Android', tag)[0]?.assets[0]?.url).toBe(releases + '/latest');
   vi.stubEnv('VITE_SIGNED_APK', 'true');
   const urls = downloads('', tag).flatMap(item => item.assets.map(asset => asset.url));
-  expect(urls).toEqual(['windows-x64.exe', 'windows-x64.msi', 'macos-arm64.dmg', 'macos-x64.dmg',
-    'linux-x64.AppImage', 'linux-x64.deb', 'android.apk'].map(suffix =>
+  expect(urls).toEqual(['windows-x64.exe', 'windows-x64.msi', 'android.apk'].map(suffix =>
     releases + '/download/' + tag + '/Vajrapix-' + releaseVersion + '-' + suffix));
 });

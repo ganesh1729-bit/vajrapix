@@ -6,8 +6,8 @@ export const latest = releases + '/latest';
 export const releaseVersion = version;
 const installers = {
   Windows: [['.exe', 'windows-x64.exe'], ['.msi', 'windows-x64.msi']],
-  macOS: [['Apple Silicon · .dmg', 'macos-arm64.dmg'], ['Intel · .dmg', 'macos-x64.dmg']],
-  Linux: [['.AppImage', 'linux-x64.AppImage'], ['.deb', 'linux-x64.deb']],
+  macOS: [],
+  Linux: [],
   Android: [['.apk', 'android.apk']],
 } as const;
 export type Platform = keyof typeof installers;
@@ -25,7 +25,7 @@ export function downloads(agent: string, published = import.meta.env.VITE_NATIVE
   const recommended = detectOS(agent);
   const ready = published === 'v' + version;
   return (Object.keys(installers) as Platform[]).map(platform => ({
-    platform, recommended: platform === recommended,
+    platform, recommended: installers[platform].length > 0 && platform === recommended,
     assets: installers[platform].map(([label, suffix]) => ({
       label, url: ready && (platform !== 'Android' || import.meta.env.VITE_SIGNED_APK === 'true')
         ? releases + '/download/v' + version + '/Vajrapix-' + version + '-' + suffix

@@ -45,7 +45,7 @@ describe('Local AI integration', () => {
     expect(useAiStore.getState().models.some(m => m.modelId === 'example/vision-v2')).toBe(true);
     expect(chosen(useAiStore.getState().modelPreferences, task).id).toBe('custom:example/vision-v2');
     initial.choose(MODEL_PRESETS.find(m => m.task === task && m.isDefault)!);
-    expect(active().id).toBe('community-forensics');
+    expect(active().id).toBe('deepfake-face-v2');
     expect(run).not.toHaveBeenCalled();
   });
 

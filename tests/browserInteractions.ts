@@ -42,7 +42,7 @@ export async function checkInteractions(page: Page): Promise<void> {
     await page.keyboard.press(key);
     await page.locator('header h1').filter({ hasText: tab }).waitFor();
   };
-  assert.equal(await page.title(), 'vajrapix');
+  assert.equal(await page.title(), 'Vajrapix — Inspect, verify, and lock any photo locally');
   await select('5', 'Convert');
   await select('2', 'Sanitizer');
   await select('4', 'Watermark');

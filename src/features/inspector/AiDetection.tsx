@@ -37,7 +37,8 @@ function Provenance({ result }: { result?: AiDetectionResult }) {
 
 function Breakdown({ result }: { result?: AiDetectionResult }) {
   const { t } = useLanguage();
-  const name = presets.find(m => m.modelId === result?.modelId)?.name;
+  const saved = useAiStore(s => s.saved);
+  const name = saved.find(m => m.id === result?.modelId)?.name ?? presets.find(m => m.modelId === result?.modelId)?.name;
   return <section className="space-y-2">
     <h3 className="font-semibold">{t('2 · Visual Classifier Breakdown')}</h3>
     {!result ? <p className="text-xs text-ink-secondary">Run a local check to analyze the full frame. Images wider and taller than 512 px also get a native center crop.</p> : <>
@@ -49,7 +50,7 @@ function Breakdown({ result }: { result?: AiDetectionResult }) {
         <div className="rounded-control bg-surface-2 p-3"><dt className="text-xs">1:1 {t('Center crop')} {result.cropSize && `· ${result.cropSize}×${result.cropSize}`}</dt>
           <dd className="font-mono text-lg">{result.cropScore == null ? 'Skipped' : percent(result.cropScore)}</dd></div>
       </dl>
-      <p className="text-xs">{result.cropScore == null ? 'Only images wider and taller than 512 px get a crop.' :
+      <p className="text-xs">{result.modelId.startsWith('onnx:') ? t('Global frame') : result.cropScore == null ? 'Only images wider and taller than 512 px get a crop.' :
         'Visual score uses 60% full frame and 40% center crop.'} File clues can adjust the final estimate.</p>
       {result.caveats.filter(line => !line.startsWith('Low bitrate')).map(text =>
         <p key={text} className="text-xs text-ink-secondary">{text}</p>)}
@@ -59,7 +60,7 @@ function Breakdown({ result }: { result?: AiDetectionResult }) {
 
 export function AiDetection({ result }: { result?: AiDetectionResult }) {
   const { t, label: translate } = useLanguage();
-  const { modelPreferences, choose, busy, modelCacheStatus } = useAiStore();
+  const { modelPreferences, choose, busy, modelCacheStatus, local, saved } = useAiStore();
   const current = chosen(modelPreferences, 'ai-detect');
   return <PanelCard className="space-y-4 text-sm [overflow-wrap:anywhere]">
     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -68,7 +69,7 @@ export function AiDetection({ result }: { result?: AiDetectionResult }) {
       <ModelTrigger label={t('AI Models')} />
     </div>
     {result && <div aria-live="polite">
-      {result.modelId !== current.modelId && <p className="text-center text-xs">Previous scan · Run again to use {current.name}</p>}
+      {result.modelId !== (local?.id ?? current.modelId) && <p className="text-center text-xs">Previous scan · Run again to use {current.name}</p>}
       <AiGauge probability={result.aiProbability} />
     </div>}
     <Provenance result={result} /><Credentials />
@@ -76,7 +77,7 @@ export function AiDetection({ result }: { result?: AiDetectionResult }) {
     <section className="space-y-2">
       <h3 className="font-semibold">{t('3 · Switch Model')}</h3>
       <div className="grid gap-2 sm:grid-cols-3">
-        {presets.map(m => <button key={m.id} type="button" disabled={!!busy} aria-pressed={current.id === m.id}
+        {presets.map(m => <button key={m.id} type="button" disabled={!!busy} aria-pressed={!local && current.id === m.id}
           className="flex min-w-0 cursor-pointer flex-col gap-2 rounded-control border border-border-subtle p-2.5 text-start hover:bg-surface-2 aria-pressed:border-accent aria-pressed:bg-accent-soft disabled:opacity-60"
           onClick={() => choose(m)}>
           <strong className="block text-xs">{m.name}</strong>
@@ -85,7 +86,13 @@ export function AiDetection({ result }: { result?: AiDetectionResult }) {
             {modelCacheStatus[cacheKey(m)]?.cached && ' · ' + t('Cached')}</span>
         </button>)}
       </div>
-      <p className="text-xs"><b>Local AI Classifier · {current.name}</b> · {modelSize(current)}</p>
+      <div className="flex flex-wrap gap-2">
+        <ModelTrigger label={t('onnx.title')} />
+        {saved.map(m => <button key={m.id} disabled={!!busy} aria-pressed={local?.id === m.id}
+          className="rounded-control border p-2 aria-pressed:bg-accent-soft"
+          onClick={() => useAiStore.setState({ local: m, error: undefined, retry: undefined })}>{m.name}</button>)}
+      </div>
+      <p className="text-xs"><b>Local AI Classifier · {local?.name ?? current.name}</b> · {local?.spec ?? modelSize(current)}</p>
       <AiRun task="ai-detect" />
     </section>
   </PanelCard>;

@@ -52,27 +52,15 @@ it('keeps the page offline and deploys the exact worker redirect allowlist', () 
   expect(readFileSync('public/_headers', 'utf8')).toContain('Content-Security-Policy: ' + workerPolicy);
   expect(headers[0]?.headers[0]?.value).toBe(workerPolicy);
   expect(workerPolicy.split('; ')).toEqual([
-    "script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net/npm/",
+    "script-src 'self' 'wasm-unsafe-eval'",
     "worker-src 'self' blob:",
-    "connect-src 'self' https://huggingface.co https://cdn-lfs.huggingface.co https://*.hf.co https://cdn.jsdelivr.net/npm/",
+    "connect-src 'self' https://huggingface.co https://cdn-lfs.huggingface.co https://*.hf.co",
   ]);
 });
 
-it('allows versioned ORT runtime files from jsDelivr without following redirects', async () => {
-  const fetch = vi.fn().mockResolvedValue(new Response());
-  vi.stubGlobal('fetch', fetch);
-  const cdn = 'https://cdn.jsdelivr.net/npm/';
-  for (const extension of ['wasm', 'mjs']) {
-    const url = cdn + 'onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.asyncify.' + extension;
-    await modelFetch(url);
-    expect(fetch).toHaveBeenLastCalledWith(url, expect.objectContaining({
-      method: 'GET', redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer',
-    }));
-    await expect(modelFetch(url + '?data=example')).rejects.toThrow(/unsafe/);
-    await expect(modelFetch(url, { method: 'POST', body: 'example' })).rejects.toThrow(/unsafe/);
-  }
-  await expect(modelFetch(cdn + 'other-package@1.0.0/dist/ort-wasm-test.wasm')).rejects.toThrow(/unsafe/);
-  expect(fetch).toHaveBeenCalledTimes(2);
+it('blocks remote runtime scripts', async () => {
+  await expect(modelFetch('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.asyncify.mjs'))
+    .rejects.toThrow(/unsafe/);
 });
 
 it('refuses redirects without worker CSP, and rejects a disallowed response URL', async () => {
@@ -102,6 +90,14 @@ it('permits browser-followed signed HF redirects under the worker CSP', async ()
       redirect: 'follow', credentials: 'omit', referrerPolicy: 'no-referrer',
     }));
   }
+});
+
+it('accepts a one-byte size probe without admitting a partial model download', async () => {
+  const url = prefix + 'onnx/model.onnx';
+  vi.stubGlobal('fetch', async () => new Response('a', { status: 206,
+    headers: { 'content-length': '1', 'content-range': 'bytes 0-0/1024' } }));
+  expect((await modelFetch(url, { headers: { Range: 'bytes=0-0' } })).status).toBe(206);
+  await expect(modelFetch(url)).rejects.toThrow(/ONNX/);
 });
 
 it.each([[206, '2', 'ab'], [200, '4', 'ab'], [200, '0', ''], [200, '6', '<html>']] as const)(

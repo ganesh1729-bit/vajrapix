@@ -2,14 +2,14 @@ import type {
   AiBackend, AiModelPreferences, AiTaskId, CustomModelOverride, ModelPreset,
 } from '../../types/v3';
 
-export const COMMUNITY_MODEL_ID = 'onnx-community/CommunityForensics-DeepfakeDet-ViT-ONNX';
+export const COMMUNITY_MODEL_ID = 'buildborderless/CommunityForensics-DeepfakeDet-ViT';
 
 export const MODEL_PRESETS: readonly Readonly<ModelPreset>[] = [
   {
     id: 'community-forensics', task: 'ai-detect', name: 'CommunityForensics ViT-384',
-    modelId: COMMUNITY_MODEL_ID, focus: 'Recommended',
-    pipelineTask: 'image-classification', dtype: 'fp16', wasmDtype: 'fp32',
-    approxSizeMb: 72, wasmSizeMb: 144, license: 'MIT', isCommercialSafe: true, isDefault: true,
+    modelId: COMMUNITY_MODEL_ID, focus: 'General AI · ViT-384',
+    pipelineTask: 'image-classification', dtype: 'fp32',
+    approxSizeMb: 87, license: 'MIT', isCommercialSafe: true, isDefault: false,
     speedTier: 'heavy',
     description: 'Checks 384×384 inputs for generation traces. Trained on 2.7 million images across 4,803 generators.',
     bestFor: 'General checks across a wide range of image generators.',
@@ -26,10 +26,10 @@ export const MODEL_PRESETS: readonly Readonly<ModelPreset>[] = [
     tradeoffs: 'Non-commercial use only. Requires more memory and can still misclassify photos.',
   },
   {
-    id: 'deepfake-face-v2', task: 'ai-detect', name: 'Deepfake Face v2', focus: 'Portraits & faces',
+    id: 'deepfake-face-v2', task: 'ai-detect', name: 'Deepfake Face v2', focus: 'Recommended',
     modelId: 'onnx-community/Deep-Fake-Detector-v2-Model-ONNX',
     pipelineTask: 'image-classification', dtype: 'q8', approxSizeMb: 87,
-    license: 'Apache-2.0', isCommercialSafe: true, isDefault: false, speedTier: 'balanced',
+    license: 'Apache-2.0', isCommercialSafe: true, isDefault: true, speedTier: 'balanced',
     description: 'Looks for facial manipulation in a 224×224 image.',
     bestFor: 'Close portraits and images with a prominent human face.',
     tradeoffs: 'Less useful on landscapes, small faces and stylized art. The crop may miss an off-centre face.',

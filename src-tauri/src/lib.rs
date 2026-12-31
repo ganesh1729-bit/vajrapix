@@ -69,15 +69,29 @@ pub fn run() {
             // Model redirects are allowed only under the web AI worker's exact CSP.
             let config: serde_json::Value =
                 serde_json::from_str(include_str!("../../vercel.json"))?;
-            let policy = tauri::http::HeaderValue::from_str(
-                config["headers"][0]["headers"][0]["value"]
+            let mut policies = Vec::new();
+            for rule in config["headers"]
+                .as_array()
+                .ok_or("Missing worker policies")?
+            {
+                let prefix = rule["source"]
                     .as_str()
-                    .ok_or("Missing worker policy")?,
-            )?;
+                    .and_then(|s| s.strip_suffix(":hash.js"))
+                    .ok_or("Invalid worker path")?;
+                let value = rule["headers"][0]["value"]
+                    .as_str()
+                    .ok_or("Missing worker policy")?;
+                policies.push((
+                    prefix.to_owned(),
+                    tauri::http::HeaderValue::from_str(value)?,
+                ));
+            }
             tauri::WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
                 .on_web_resource_request(move |request, response| {
                     let path = request.uri().path();
-                    if path.starts_with("/assets/ai.worker-") && path.ends_with(".js") {
+                    if let Some((_, policy)) = policies.iter().find(|(prefix, _)| {
+                        path.starts_with(prefix.as_str()) && path.ends_with(".js")
+                    }) {
                         response
                             .headers_mut()
                             .insert("Content-Security-Policy", policy.clone());

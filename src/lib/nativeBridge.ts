@@ -5,7 +5,7 @@ export const isNative = isTauri;
 export async function saveFile(blob: Blob, filename: string): Promise<boolean> {
   if (isNative()) {
     const { save } = await import('@tauri-apps/plugin-dialog');
-    const path = await save({ defaultPath: filename.replace(/^.*[\\/]/, '') });
+    const path = await save({ defaultPath: filename.split(/[\\/]/).pop()?.replace(/[<>:"|?*]/g, '_') || 'export' });
     if (!path) return false;
     const { writeFile } = await import('@tauri-apps/plugin-fs');
     await writeFile(path, new Uint8Array(await blob.arrayBuffer()));
@@ -30,7 +30,7 @@ export function handleExternalLinks(onError: () => void) {
   document.addEventListener('click', event => {
     const link = event.target instanceof Element ? event.target.closest('a') : null;
     if (!link || event.defaultPrevented || link.origin === location.origin ||
-        !['https:', 'http:', 'mailto:'].includes(link.protocol)) return;
+        !['https:', 'mailto:'].includes(link.protocol)) return;
     event.preventDefault();
     void import('@tauri-apps/plugin-opener').then(({ openUrl }) => openUrl(link.href)).catch(onError);
   });

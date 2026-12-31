@@ -3,6 +3,11 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      extra_platforms:
+        description: Also build Linux and macOS installers
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -15,23 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            suffix: windows-x64
-            bundles: nsis,msi
-          - os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            suffix: linux-x64
-            bundles: appimage,deb
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            suffix: macos-arm64
-            bundles: dmg
-          - os: macos-latest
-            target: x86_64-apple-darwin
-            suffix: macos-x64
-            bundles: dmg
+        include: ${{ fromJSON(inputs.extra_platforms && '[{"os":"windows-latest","target":"x86_64-pc-windows-msvc","suffix":"windows-x64","bundles":"nsis,msi"},{"os":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu","suffix":"linux-x64","bundles":"appimage,deb"},{"os":"macos-latest","target":"aarch64-apple-darwin","suffix":"macos-arm64","bundles":"dmg"},{"os":"macos-latest","target":"x86_64-apple-darwin","suffix":"macos-x64","bundles":"dmg"}]' || '[{"os":"windows-latest","target":"x86_64-pc-windows-msvc","suffix":"windows-x64","bundles":"nsis,msi"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -110,7 +99,18 @@ jobs:
           apk=(src-tauri/gen/android/app/build/outputs/apk/*/release/*.apk)
           test "${#apk[@]}" = 1
           if [[ -z "$KEYSTORE" || -z "$STORE_PASS" || -z "$KEY_ALIAS" || -z "$KEY_PASS" ]]; then
-            cp "$apk" "$out-unsigned.apk"
+            if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ]]; then
+              echo "::error::Release signing secrets are required for tags"
+              exit 1
+            fi
+            key="$RUNNER_TEMP/debug.jks"
+            trap 'rm -f "$key"' EXIT
+            keytool -genkeypair -keystore "$key" -alias androiddebugkey -keyalg RSA -keysize 2048 \
+              -validity 3650 -storepass android -keypass android -dname "CN=Android Debug"
+            signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+            "$signer" sign --ks "$key" --ks-pass pass:android --out "$out-debug-signed.apk" "$apk"
+            "$signer" verify "$out-debug-signed.apk"
+            echo 'Debug-signed APK for testing only. Uninstall earlier debug builds before installing.' >> "$GITHUB_STEP_SUMMARY"
           else
             key="$RUNNER_TEMP/vajrapix.jks"
             trap 'rm -f "$key"' EXIT
@@ -126,7 +126,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: [desktop, android]
     runs-on: ubuntu-latest
     permissions:
@@ -146,6 +146,6 @@ jobs:
           test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
           cd installers
           files=(Vajrapix-*)
-          test "${#files[@]}" = 7
+          test "${#files[@]}" = 3
           sha256sum "${files[@]}" > SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes --title "Vajrapix $GITHUB_REF_NAME" "${files[@]}" SHA256SUMS.txt

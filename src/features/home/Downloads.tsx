@@ -26,7 +26,7 @@ export function Downloads() {
               <div className="flex flex-wrap items-center gap-2 font-semibold"><Icon size={16}/>{platform}
                 {recommended && <span className="rounded-full bg-accent-soft px-2 py-1 text-xs">{t('Recommended')}</span>}
               </div>
-              <div className="flex flex-wrap gap-2">{assets.map(({ label, url }) =>
+              <div className="flex flex-wrap gap-2">{!assets.length && <span className="text-ink-secondary">{t('native.soon')}</span>}{assets.map(({ label, url }) =>
                 <a key={label} href={url} target="_blank" rel="noreferrer" aria-label={platform + ' ' + label}
                   className="rounded-control border border-border-subtle px-3 py-2 font-mono text-xs hover:bg-surface-2">{label}</a>)}</div>
             </li>;

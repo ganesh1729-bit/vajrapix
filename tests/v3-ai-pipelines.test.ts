@@ -62,16 +62,17 @@ beforeEach(() => {
 });
 
 const pixels = { width: 2, height: 2, data: new Uint8ClampedArray(16).fill(255) };
+const vit = { preferences: { selectedPresetIds: { 'ai-detect': 'community-forensics' }, customOverrides: {} } };
 const options = { backend: 'wasm' as const };
 afterEach(async () => {
   await disposeAllPipelines();
   vi.unstubAllGlobals();
 });
 
-it('resolves the MIT default, backend-specific SMOGY and validated custom models', async () => {
+it('resolves the face default, backend-specific SMOGY and validated custom models', async () => {
   expect((await resolveModel('ai-detect', options)).model).toMatchObject({
-    id: 'community-forensics', license: 'MIT', isDefault: true, isCommercialSafe: true,
-    modelId: 'onnx-community/CommunityForensics-DeepfakeDet-ViT-ONNX',
+    id: 'deepfake-face-v2', license: 'Apache-2.0', isDefault: true, isCommercialSafe: true,
+    modelId: 'onnx-community/Deep-Fake-Detector-v2-Model-ONNX',
   });
   const preferences = { selectedPresetIds: { 'ai-detect': 'smogy-swin' }, customOverrides: {} };
   expect((await resolveModel('ai-detect', { ...options, preferences })).model)
@@ -90,7 +91,7 @@ it('converts a single logit, blends full frame and native 384px pixels, and warn
   const width = 800, height = 640;
   const data = new Uint8ClampedArray(width * height * 4);
   data[((height - 384) / 2 * width + (width - 384) / 2) * 4] = 255;
-  const result = await runAiDetection({ width, height, data }, { ...options, metadata: {
+  const result = await runAiDetection({ width, height, data }, { ...options, ...vit, metadata: {
     fileSizeBytes: 25600, format: 'jpeg', entries: [], rawTags: {}, totalTagCount: 0, binaryChunks: [],
   } });
   expect(model).toHaveBeenCalledTimes(2);
@@ -284,12 +285,12 @@ it('releases invalid GPU tensors and session before retrying ViT and remembers W
   const logits = tensor([NaN]), dispose = vi.fn();
   const model = vi.fn().mockResolvedValue({ logits });
   mocks.pipeline.mockResolvedValueOnce({ model, dispose });
-  expect((await runAiDetection(pixels)).backend).toBe('wasm');
-  expect((await runAiDetection(pixels)).backend).toBe('wasm');
+  expect((await runAiDetection(pixels, vit)).backend).toBe('wasm');
+  expect((await runAiDetection(pixels, vit)).backend).toBe('wasm');
   expect(logits.dispose).toHaveBeenCalledBefore(dispose);
   expect(dispose.mock.invocationCallOrder[0]).toBeLessThan(mocks.pipeline.mock.invocationCallOrder[1]!);
   expect(mocks.pipeline.mock.calls.map(call => [call[2].device, call[2].dtype]))
-    .toEqual([['webgpu', 'fp16'], ['wasm', 'fp32']]);
+    .toEqual([['webgpu', 'fp32'], ['wasm', 'fp32']]);
 });
 
 it('reads GPU half bits through ORT and keeps finite ViT results on WebGPU', async () => {
@@ -297,7 +298,7 @@ it('reads GPU half bits through ORT and keeps finite ViT results on WebGPU', asy
   const getData = vi.fn(async () => new Uint16Array([0xbc00]));
   const logits = { ort_tensor: { type: 'float16', dims: [1, 1], getData }, dispose: vi.fn() };
   mocks.pipeline.mockResolvedValueOnce({ model: async () => ({ logits }), dispose: mocks.dispose });
-  const result = await runAiDetection(pixels);
+  const result = await runAiDetection(pixels, vit);
   expect(result.backend).toBe('webgpu');
   expect(result.aiProbability).toBeCloseTo(1 / (1 + Math.E));
   expect(getData).toHaveBeenCalledOnce();
@@ -353,7 +354,7 @@ it('reports both attempts when the device is lost and WASM also fails', async ()
   const dispose = vi.fn();
   mocks.pipeline.mockResolvedValueOnce({ model: vi.fn().mockRejectedValue(new Error('device lost')), dispose })
     .mockRejectedValueOnce(new Error('offline'));
-  await expect(runAiDetection(pixels)).rejects.toThrow(/WebGPU → WASM.*device lost.*offline/);
+  await expect(runAiDetection(pixels, vit)).rejects.toThrow(/WebGPU → WASM.*device lost.*offline/);
   expect(dispose).toHaveBeenCalledOnce();
 });
 

@@ -34,16 +34,24 @@ function collectShellScripts(): Plugin {
   };
 }
 
-function omitOrtWasm(): Plugin {
+function splitOrtWasm(): Plugin {
   return {
-    name: 'omit-cdn-ort-wasm',
+    name: 'split-local-ort-wasm',
     apply: 'build',
     generateBundle: {
       order: 'post',
       handler(_options, bundle) {
-        // Transformers.js supplies its own version-matched jsDelivr URLs.
+        // Keep the local WebGPU runtime under the per-asset Cloudflare limit.
         for (const [name, entry] of Object.entries(bundle)) {
-          if (entry.type === 'asset' && ortWasmAsset.test(name)) delete bundle[name];
+          if (entry.type !== 'asset' || !ortWasmAsset.test(name) || entry.source.length < assetSizeLimit) continue;
+          if (!name.includes('.asyncify-')) {
+            delete bundle[name];
+            continue;
+          }
+          for (const [i, chunk] of [entry.source.slice(0, 16 << 20), entry.source.slice(16 << 20)].entries()) {
+            this.emitFile({ type: 'asset', fileName: name.replace('.asyncify-', '.part' + i + '-'), source: chunk });
+          }
+          delete bundle[name];
         }
       },
     },
@@ -84,8 +92,13 @@ function verifyCloudflareAssets(): Plugin {
 
 function workerHeaders(server: ViteDevServer | PreviewServer) {
   server.middlewares.use((req, res, next) => {
-    if (/^\/(?:src\/workers\/ai\.worker\.ts|assets\/ai\.worker-[\w-]+\.js)(?:\?|$)/.test(req.url ?? '')) {
-      for (const { key, value } of headers[0]!.headers) res.setHeader(key, value);
+    const path = req.url?.split('?')[0];
+    for (const rule of headers) {
+      const prefix = rule.source.split(':')[0]!;
+      const source = '/src/workers/' + prefix.slice('/assets/'.length, -1) + '.ts';
+      if (path === source || (path?.startsWith(prefix) && path.endsWith('.js'))) {
+        for (const { key, value } of rule.headers) res.setHeader(key, value);
+      }
     }
     next();
   });
@@ -110,7 +123,7 @@ export default defineConfig(({ mode }) => ({
       },
     },
     { name: 'ai-worker-csp', configureServer: workerHeaders, configurePreviewServer: workerHeaders },
-    omitOrtWasm(),
+    splitOrtWasm(),
     react(),
     tailwindcss(),
     collectShellScripts(),
@@ -147,7 +160,7 @@ export default defineConfig(({ mode }) => ({
           'vj-file-*.png', 'showcase/*.webp', 'assets/*.css', 'assets/*-latin-*.woff2'],
         globIgnores: ['**/locale-*.js', '**/*.{mp4,webm}', '**/worker.min*.js', '**/*.worker-*.js', '**/*{ort-wasm,onnx,tesseract,c2pa,pdfkit,three-}*'],
         runtimeCaching: [{
-          urlPattern: ({ sameOrigin, url }) => sameOrigin && /^\/assets\/[\w.-]+-[\w-]{8}\.(js|wasm)$/.test(url.pathname),
+          urlPattern: ({ sameOrigin, url }) => sameOrigin && /^\/assets\/[\w.-]+-[\w-]{8}\.(js|mjs|wasm)$/.test(url.pathname),
           handler: 'CacheFirst',
           options: { cacheName: 'vajrapix-tools', expiration: { maxEntries: 128 } },
         }],
@@ -167,6 +180,8 @@ export default defineConfig(({ mode }) => ({
   },
   clearScreen: false,
   server: {
+    // React Refresh injects an inline preamble and requires a socket, both blocked by CSP.
+    hmr: false,
     port: 5173,
     strictPort: true,
     watch: {

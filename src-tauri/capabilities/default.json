@@ -6,10 +6,26 @@
     "main"
   ],
   "permissions": [
-    "core:default",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
     "dialog:allow-save",
     "fs:allow-write-file",
-    "opener:allow-open-url",
-    "opener:allow-default-urls"
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        {
+          "url": "https://github.com/ganesh1729-bit/vajrapix*"
+        },
+        {
+          "url": "https://x.com/GaneshKagarwal*"
+        },
+        {
+          "url": "https://www.google.com/maps*"
+        },
+        {
+          "url": "mailto:ganeshjindal1729@gmail.com*"
+        }
+      ]
+    }
   ]
 }

@@ -26,8 +26,7 @@ if (wasm) wasm.numThreads = wasmThreads(globalThis.navigator ?? {}, globalThis.c
 
 env.allowLocalModels = false;
 env.useBrowserCache = true;
-// Keep Transformers.js's version-matched jsDelivr URLs. It loads and caches
-// the runtime when the first ONNX session is created.
+env.useWasmCache = false; // The local service worker caches versioned assets.
 env.logLevel = LogLevel.WARNING;
 env.fetch = modelFetch;
 
@@ -88,6 +87,12 @@ function settings(model: ModelPreset, backend: AiBackend) {
 async function load(model: ModelPreset, backend: AiBackend, emit?: Progress) {
   const { task, modelId, pipelineTask } = model;
   if (pipelineTask === 'ocr') throw new Error('Use Tesseract for OCR.');
+  if (wasm && !wasm.wasmBinary) {
+    const { localRuntime } = await import('./localRuntime');
+    const { factory, binary } = await localRuntime();
+    wasm.wasmPaths = { mjs: factory };
+    wasm.wasmBinary = binary;
+  }
   return pipeline(pipelineTask, modelId, {
     ...settings(model, backend),
     progress_callback(event) {
@@ -216,6 +221,18 @@ export async function getCacheStatus(task: AiTaskId, options: ModelOptions = {})
   const { model, backend } = await resolveModel(task, options);
   const { id, modelId, approxSizeMb } = model;
   const cached = await cachedPipeline(model, backend);
+  if (model.pipelineTask !== 'ocr') {
+    const cache = await caches.open(env.cacheKey);
+    const keys = (await cache.keys()).filter(k => k.url.startsWith(repoPrefix(modelId)) && k.url.includes('.onnx'));
+    let bytes = 0;
+    for (const key of keys) {
+      const entry = await cache.match(key.url);
+      bytes += Number(entry?.headers.get('content-length')) || 0;
+      await entry?.body?.cancel();
+    }
+    if (keys.length) return { task, presetId: id, modelId, approxSizeMb: bytes ? Math.ceil(bytes / 1e6) : approxSizeMb,
+      backend, cached, hasWeights: true };
+  }
   return { task, presetId: id, modelId, approxSizeMb, backend, cached };
 }
 
@@ -228,6 +245,7 @@ export async function clearModelCache(task: AiTaskId, options: ModelOptions = {}
   const cache = await caches.open(env.cacheKey);
   const prefix = repoPrefix(model.modelId);
   for (const key of await cache.keys()) {
-    if (key.url.startsWith(prefix) && !await cache.delete(key)) throw new Error('Could not remove cached model.');
+    const retired = model.id === 'community-forensics' && key.url.startsWith(repoPrefix('onnx-community/CommunityForensics-DeepfakeDet-ViT-ONNX'));
+    if ((retired || key.url.startsWith(prefix)) && !await cache.delete(key)) throw new Error('Could not remove cached model.');
   }
 }

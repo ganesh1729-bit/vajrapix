@@ -27,7 +27,7 @@ it('offers three detectors and repairs a retired preset without changing other t
   vi.stubGlobal('localStorage', { getItem: () => data, setItem: (_: string, value: string) => { data = value; } });
   try {
     const prefs = loadAiModelPreferences();
-    expect(prefs.selectedPresetIds).toEqual({ 'ai-detect': 'community-forensics', depth: 'depth-anything-v2-small' });
+    expect(prefs.selectedPresetIds).toEqual({ 'ai-detect': 'deepfake-face-v2', depth: 'depth-anything-v2-small' });
     expect(JSON.parse(data)).toEqual(prefs);
   } finally { vi.unstubAllGlobals(); }
 });

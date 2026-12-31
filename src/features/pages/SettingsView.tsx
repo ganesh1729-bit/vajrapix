@@ -1,3 +1,4 @@
+import { isNative } from '../../lib/nativeBridge';
 import { useLanguage } from '../../i18n';
 import { LanguagePicker } from '../../i18n/LanguagePicker';
 import { TactileToggle } from '../../components/common/TactileToggle';
@@ -48,7 +49,7 @@ export function SettingsView() {
           <p className="max-w-prose">{t('Choose models and manage downloads cached in this browser.')}</p>
         </div>
         <ModelTrigger />
-        <div className="flex flex-wrap gap-2 text-xs">
+        {!isNative() && <div className="flex flex-wrap gap-2 text-xs">
           <button className="rounded-control border border-border-subtle px-3 py-2 font-semibold hover:bg-surface-2"
             onClick={async () => {
               try {
@@ -69,7 +70,7 @@ export function SettingsView() {
               if (!navigator.onLine) return showToast(t('Update failed. Check your connection and try again.'), 'danger');
               void clearOfflineCache().catch(() => showToast(t('Update failed. Check your connection and try again.'), 'danger'));
             }}>{t('Clear offline cache & reload')}</button>
-        </div>
+        </div>}
         <div className="mt-auto w-full space-y-3 border-t border-border-subtle pt-4">
           <p className="max-w-prose">{t('Workspace preferences are saved locally. Resetting them leaves your images and cached models unchanged.')}</p>
           <button className="rounded-table border border-border-subtle px-4 py-2 font-semibold hover:bg-surface-2" onClick={() => {

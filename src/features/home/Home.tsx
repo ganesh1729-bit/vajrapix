@@ -1,3 +1,5 @@
+import { Downloads } from './Downloads';
+import { isNative } from '../../lib/nativeBridge';
 import { useLanguage } from '../../i18n';
 import { ImageUp, ShieldCheck } from 'lucide-react';
 import { PhotoButton } from '../../components/common/PhotoButton';
@@ -23,7 +25,7 @@ function Privacy() {
         <p className="mt-2 font-mono text-sm text-signal">{t('Local RAM / WebAssembly / WebGPU → Never leaves device')}</p>
       </div>
     </div>
-    <p className="max-w-3xl text-sm text-white/85">{t('Optional AI models download on demand. Your photo stays in this browser.')}</p>
+    <p className="max-w-3xl text-sm text-white/85">{t(isNative() ? 'native.models' : 'Optional AI models download on demand. Your photo stays in this browser.')}</p>
     <div className="flex flex-wrap justify-between gap-4 border-t border-white/25 pt-4 text-sm">
       <details className="max-w-xl"><summary className="cursor-pointer font-bold">{t('Verify in DevTools')}</summary>
         <p className="mt-3">{t('Open Network, clear the log and drop a photo. Inspect request payloads for uploads. You may see local app files loading. Switch Network to Offline after setup and try again.')}</p>
@@ -45,7 +47,8 @@ export default function Home() {
         </p>
         <h1 className="text-[clamp(2.6rem,5vw,5rem)] text-balance leading-[1.1] font-bold tracking-[-0.055em]">{t('See what your photos reveal.')}</h1>
         <p className="max-w-lg text-base text-ink-secondary">{t('Trace edits, remove private details and lock the original before you share a copy.')}</p>
-        <p className="font-mono text-xs font-semibold">{t('0 bytes uploaded · Runs in your browser · Works offline')}</p>
+        <p className="font-mono text-xs font-semibold">{t(isNative() ? 'native.local' : '0 bytes uploaded · Runs in your browser · Works offline')}</p>
+        <Downloads />
       </div>
       <div className="specimen flex flex-col items-center gap-4 rounded-panel border border-dashed border-ink-muted px-4 py-8 text-center">
         <ImageUp size={34} strokeWidth={1.5}/>

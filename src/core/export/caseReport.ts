@@ -28,7 +28,7 @@ export async function caseReport({timestamp,file,metadata,triage,comparison,c2pa
   return {evidence,evidenceSha256:await digest(JSON.stringify(evidence))};
 }
 
-const escapeText=(s:string)=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const escapeText=(s:string)=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
   .replace(/https?:\/\//gi,v=>v.slice(0,-2)+'&#47;&#47;');
 const section=(title:string,value:unknown)=>'<h2>'+title+'</h2><pre>'+escapeText(JSON.stringify(value??'Not run',null,2))+'</pre>';
 
@@ -37,7 +37,7 @@ export function caseHtml({evidence:e,evidenceSha256}:Awaited<ReturnType<typeof c
   const findings=e.triage?.findings.map(f=>'<article><b class="'+escapeText(f.severity)+'">'+
     escapeText(f.severity.replace('_',' '))+'</b> '+escapeText(f.layer+' · '+f.summary)+'</article>').join('')??'Not scanned';
   return `<!doctype html><html lang="en"><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-hashes' 'sha256-MguIPR6qNR8D3B+eAlK+bIRTZe8t3wkOY4B/56Me9FU='; base-uri 'none'; form-action 'none'">
 <title>Vajrapix · Case report</title>
 <style>
 body{font:15px/1.55 system-ui;color:#292822;max-width:850px;margin:auto;padding:4%}
@@ -51,7 +51,7 @@ footer{color:#574f45}@media print{button{display:none}body{padding:0}*{print-col
 Vajrapix ${escapeText(e.version)} · Offline case report · ${escapeText(e.timestamp)}
 <h1>${escapeText(e.file.name)}</h1></header>${photo}
 <h2>SHA-256 evidence chain</h2>Original file<br><code>${escapeText(e.file.sha256)}</code><br>
-Evidence JSON including the original digest (compact UTF-8)<br><code>${evidenceSha256}</code>
+Evidence JSON including the original digest (compact UTF-8)<br><code>${escapeText(evidenceSha256)}</code>
 <h2>Forensic triage</h2>${findings}
 ${section('File',e.file)}${section('Metadata summary',e.metadata)}${section('Thumbnail comparison',e.thumbnailDiff)}
 ${section('Content Credentials',e.c2pa)}${section('Triage and normalized hotspot coordinates',e.triage)}

@@ -1,3 +1,4 @@
+import { CustomModels } from './CustomModels';
 import { AiError } from './AiError';
 import { useLanguage } from '../../i18n';
 import { useEffect, useRef, useState } from 'react';
@@ -22,6 +23,7 @@ export function ModelTrigger({ label }: { label?: string }) {
 function Picker({ task }: { task: AiTaskId }) {
   const { t, label: translate } = useLanguage();
   const { models, modelPreferences, modelCacheStatus, choose, busy, clearModelCache } = useAiStore();
+  const local = useAiStore(s => s.local);
   const current = chosen(modelPreferences, task);
   const [id, edit] = useState(modelPreferences.customOverrides[task]?.modelId ?? '');
   const valid = validateCustomModelId(id);
@@ -30,7 +32,7 @@ function Picker({ task }: { task: AiTaskId }) {
     <legend className="mb-2 text-base font-bold">{translate(titles[task])}</legend>
     <div className={task === 'ai-detect' ? 'grid gap-2 md:grid-cols-3' : 'grid gap-2'}>
       {options.map(m => {
-        const selected = m.id === current.id;
+        const selected = !(task === 'ai-detect' && local) && m.id === current.id;
         const cached = modelCacheStatus[cacheKey(m)]?.cached;
         return <div key={m.id} className={'flex min-w-0 flex-col gap-2 rounded-panel border p-3 ' +
           (selected ? 'border-accent bg-accent-soft' : 'border-border-subtle bg-surface-1')}>
@@ -74,11 +76,12 @@ function Picker({ task }: { task: AiTaskId }) {
 export function ModelSettings() {
   const { t } = useLanguage();
   const { aiCapabilities, modelCacheStatus, busy, disposeAll, clearModelCache, error, storageError } = useAiStore();
-  const count = new Set(Object.values(modelCacheStatus).filter(m => m.cached).map(m => m.modelId)).size;
+  const saved = useAiStore(s => s.saved);
+  const count = saved.length + new Set(Object.values(modelCacheStatus).filter(m => m.cached || m.hasWeights).map(m => m.modelId)).size;
   return <div className="space-y-5 p-4 text-sm [overflow-wrap:anywhere]">
     <div className="terminal">{!aiCapabilities ? 'Checking hardware…' :
       aiCapabilities.backend === 'webgpu' ? 'WebGPU Ready' : 'WASM CPU Fallback'} · {count} {t('Cached')}</div>
-    <p>{t('Only Run or Scan downloads model files. Photos stay on this device.')}</p>
+    <CustomModels />
     <div className="flex flex-wrap gap-2">
       <ActionButton size="sm" disabled={!!busy} onClick={() => void disposeAll()}>{t('Free GPU Memory')}</ActionButton>
       <ActionButton size="sm" disabled={!!busy} onClick={() => void clearModelCache()}>{t('Clear All Cached Models')}</ActionButton>

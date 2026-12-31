@@ -58,6 +58,7 @@ function selected<T extends ModelOptions>(options: T) {
 
 // Comlink structured-clones inputs. The workspace keeps ownership of the original buffers.
 export const aiEngine = {
+  download: (url: string) => request(api => api.download(url)),
   piiBoxesToRedactionStrokes: (...args: Parameters<AiWorkerApi['piiBoxesToRedactionStrokes']>) =>
     request(api => api.piiBoxesToRedactionStrokes(...args)),
   getCapabilities: () => request(api => api.getCapabilities()),

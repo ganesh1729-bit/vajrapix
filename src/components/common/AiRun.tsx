@@ -18,7 +18,7 @@ export function AiRun({ task, vision, ocr, disabled }: {
   task: 'ai-detect' | 'depth' | 'pii'; vision?: boolean; ocr?: boolean; disabled?: boolean;
 }) {
   const { t } = useLanguage();
-  const { refresh, run, busy, cancel, downloadProgress: progress, modelCacheStatus, modelPreferences } = useAiStore();
+  const { local, refresh, run, busy, cancel, downloadProgress: progress, modelCacheStatus, modelPreferences } = useAiStore();
   useEffect(() => { void refresh(); }, [refresh]);
   const cached = (id: AiTaskId) => modelCacheStatus[cacheKey(chosen(modelPreferences, id))]?.cached;
   const percent = Math.min(100, Math.max(0, Math.round(progress?.progress || 0)));
@@ -30,7 +30,7 @@ export function AiRun({ task, vision, ocr, disabled }: {
       <ActionButton size="sm" onClick={cancel}>{t('Cancel')}</ActionButton>
     </> : <ActionButton variant="primary" disabled={disabled || !!busy || (task === 'pii' && !vision && !ocr)}
       onClick={() => void run(task, { vision: !!vision, ocr: !!ocr })}>
-      {task === 'pii' ? t('Scan for PII') : cached(task) ? t('Run Locally · Cached') : t('Download & Run Locally')}
+      {task === 'pii' ? t('Scan for PII') : (task === 'ai-detect' && local) || cached(task) ? t('Run Locally · Cached') : t('Download & Run Locally')}
     </ActionButton>}
     <AiError job={task} />
   </div>;

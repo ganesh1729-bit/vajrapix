@@ -1,3 +1,4 @@
+import { downloadBlob } from '../../utils/format';
 import { Eye, EyeOff } from 'lucide-react';
 import { useState } from 'react';
 import type { VaultHeader } from '../../types/vault';
@@ -15,11 +16,7 @@ export function describe(header: VaultHeader) {
 }
 
 export function download(file: File) {
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(file);
-  link.download = file.name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1500);
+  downloadBlob(file, file.name);
 }
 
 export function Secret({ label, value, change, creating = false }: {

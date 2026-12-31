@@ -1,3 +1,4 @@
+import { downloadBlob } from '../../utils/format';
 import { useLanguage } from '../../i18n';
 import { useLayoutEffect, useState } from 'react';
 import { Lock, Unlock } from 'lucide-react';
@@ -57,7 +58,7 @@ export function VaultView() {
     {unlock && vault && <OpenPanel />}
     {unlock && opened && <>
       <div className={terminal + ' text-signal'}>[VJIM] OPEN · AAD integrity verified</div>
-      <a className={primary + ' inline-block'} download={name} href={previewUrl}>{t('Download Decrypted Image')}</a>
+      <button className={primary} onClick={() => downloadBlob(new Blob([originalBuffer], { type: useWorkspaceStore.getState().mimeType }), name)}>{t('Download Decrypted Image')}</button>
       <button className={button} onClick={() => setActiveTab('inspector')}>{t('Inspect / Edit in Studio')}</button>
     </>}
     {!unlock && originalBuffer ? <LockPanel /> :

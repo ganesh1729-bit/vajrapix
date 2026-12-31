@@ -16,7 +16,7 @@ Strict TypeScript and noUncheckedIndexedAccess make missing fields explicit duri
 
 The browser sandbox limits access to device files. Dedicated Web Workers keep decoding, analysis and model inference off the UI thread. Workers share the site origin and can receive image bytes. Thread separation alone does not prevent network access.
 
-The document CSP in index.html sets connect-src 'none', restricts images to self, blob and data, limits workers to self and blob, and blocks objects, base URLs and form submissions. It permits inline scripts and local WASM compilation. The AI worker has a separate response policy in public/_headers. Its model request wrapper accepts bodyless GET and HEAD, omits credentials and referrers, and limits destinations to Hugging Face, its allowed delivery hosts and ONNX Runtime on jsDelivr.
+The document CSP in index.html sets connect-src 'none', restricts images to self, blob and data, limits workers to self and blob, and blocks objects, base URLs and form submissions. It blocks inline scripts and allows local WASM compilation. The AI worker has a separate response policy in public/_headers. Its model request wrapper accepts bodyless GET and HEAD, omits credentials and referrers, and limits destinations to Hugging Face and its allowed delivery hosts. A separate download worker can request a direct HTTPS model URL you supply. It receives no images, omits credentials and referrers, rejects IP literals and localhost, and refuses redirects. A domain can still resolve to a private address. Only import trusted models.
 
 ## Image exports and offline reports
 
@@ -59,7 +59,7 @@ Comlink, Web Workers and OffscreenCanvas | Transfer work to local threads and en
 exifr and binary parsers | Read metadata and file structure without an inspection API. | Bundled with local processing code.
 fast-png and fflate | Encode precise PNG pixels, inflate fields and package ZIP files. | Local code, no conversion endpoint.
 SVG and Canvas | Draw the evidence graph, map and image views. | Bundled geometry and browser drawing APIs. Three.js is not installed.
-@huggingface/transformers and ONNX Runtime Web | Run classification, relative depth and object detection on WebGPU or WASM. | Optional runs can download configs and weights from Hugging Face and runtime files from jsDelivr. Inference stays local.
+@huggingface/transformers and ONNX Runtime Web | Run classification, relative depth and object detection on WebGPU or WASM. | Optional runs can download configs and weights from Hugging Face. Runtime files are bundled locally. Inference stays local.
 Tesseract.js and tesseract.js-core | Recognize English text on device. | OCR loads a local worker and core on demand. Missing English language data downloads from jsDelivr.
 @contentauth/c2pa-web | Check embedded signatures and asset hashes offline. | Local WASM on demand with verifyTrust: false, remoteManifestFetch: false and ocspFetch: false. No remote trust, manifest or revocation lookup.
 Web Crypto, WebAuthn and hash-wasm | Derive keys, encrypt and authenticate locally. | Browser APIs and bundled Argon2id WASM. No key service.
@@ -73,7 +73,7 @@ RAM holds the current image, layers, decoded pixels, previews and results. Clear
 
 localStorage remembers preferences, recent and favorite tools, model selections and custom repository IDs. Settings can reset workspace preferences. The app does not save your image session in localStorage.
 
-Cache Storage holds app assets and downloaded model files. Tesseract stores English data in IndexedDB. AI Models offers Delete Cache and Clear All Cached Models for the current catalog. To remove all site data, including old cache entries, offline assets and preferences, use the browser’s site settings. This leaves downloaded files and clipboard copies alone.
+Cache Storage holds app assets and downloaded model files. IndexedDB holds custom ONNX models, their preprocessing settings and Tesseract English data. AI Models offers Delete Cache and Clear All Cached Models for the current catalog. To remove all site data, including old cache entries, offline assets and preferences, use the browser’s site settings. This leaves downloaded files and clipboard copies alone.
 
 ## Verify in DevTools
 

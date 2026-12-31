@@ -1,3 +1,5 @@
+import { saveFile } from '../lib/nativeBridge';
+
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
   if (bytes < 1024) return `${Math.round(bytes)} B`;
@@ -35,14 +37,11 @@ export function extensionForMime(mimeType: string): string {
 }
 
 export function downloadBlob(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  void saveFile(blob, filename).catch(async () => {
+    const { useWorkspaceStore } = await import('../store/useWorkspaceStore');
+    const { translate } = await import('../i18n');
+    useWorkspaceStore.getState().showToast(translate('native.error'), 'danger');
+  });
 }
 
 export async function copyTextToClipboard(text: string): Promise<boolean> {

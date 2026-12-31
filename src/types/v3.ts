@@ -105,6 +105,7 @@ export interface ModelCacheEntry {
   presetId: string;
   modelId: string;
   cached: boolean;
+  hasWeights?: boolean;
   approxSizeMb: number;
   backend?: AiBackend;
 }

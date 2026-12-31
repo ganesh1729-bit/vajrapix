@@ -1,3 +1,4 @@
+import { downloadBlob } from '../../utils/format';
 import { useLanguage } from '../../i18n';
 import { usePiiReview } from './PiiReview';
 import { useState } from 'react';
@@ -103,7 +104,7 @@ export function RedactPanel() {
     {redaction && <div className="terminal" role="status">
       [BAKED] {redaction.appliedCount} strokes · {redaction.redactedPixels} pixels · {redaction.coveragePercent.toFixed(2)}%
       {!redaction.irreversible && <p>Pixelation retains coarse details. Use blackout for sensitive information.</p>}
-      {previewUrl && <a className="block text-signal underline" download="redacted.png" href={previewUrl}>{t('Download redacted PNG')}</a>}
+      {previewUrl && originalBuffer && <button className="block text-signal underline" onClick={() => downloadBlob(new Blob([originalBuffer], { type: 'image/png' }), 'redacted.png')}>{t('Download redacted PNG')}</button>}
     </div>}
     <ActionButton disabled={isLoading || !!strokes.length} onClick={() => apply(true)}>Sanitize &amp; Send to Vault →</ActionButton>
   </PanelCard>;

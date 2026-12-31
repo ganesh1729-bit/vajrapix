@@ -18,7 +18,10 @@ export function nativeCenter(image: RawImage, size: number) {
 // Avoid the generic processor's 440px resize on the native pass.
 export async function communityInput(frame: RawImage) {
   const size = 384;
-  const image = frame.width === size && frame.height === size ? frame : await frame.resize(size, size);
+  // Trim the long axis first so a panorama cannot cause an enormous intermediate allocation.
+  const side = Math.min(frame.width, frame.height);
+  const square = frame.width === frame.height ? frame : nativeCenter(frame, side);
+  const image = side === size ? square : nativeCenter(await square.resize(440, 440, { resample: 3 }), size);
   const mean = [0.48145466, 0.4578275, 0.40821073];
   const std = [0.26862954, 0.26130258, 0.27577711];
   const plane = size * size;

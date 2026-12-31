@@ -1,3 +1,5 @@
+import { customEngine } from '../workers/customClient';
+import type { CustomOptions, ImportSource, SavedModel } from '../core/ai/customSpec';
 import { create } from 'zustand';
 import { aiEngine } from '../workers/aiWorkerClient';
 import { imageEngine } from '../workers/workerClient';
@@ -49,6 +51,9 @@ interface State {
   open: boolean;
   aiCapabilities?: Awaited<ReturnType<typeof aiEngine.getCapabilities>>;
   modelPreferences: AiModelPreferences;
+  saved: SavedModel[];
+  local?: SavedModel;
+  saveLocal: (source: ImportSource, options: CustomOptions) => Promise<void>;
   models: readonly ModelPreset[];
   modelCacheStatus: Record<string, ModelCacheEntry>;
   downloadProgress?: ModelDownloadProgress;
@@ -65,7 +70,7 @@ interface State {
   run: (job: Job, scan?: { vision: boolean; ocr: boolean }, clear?: AiTaskId) => Promise<void>;
   cancel: () => void;
   disposeAll: () => Promise<void>;
-  clearModelCache: (model?: ModelPreset) => Promise<void>;
+  clearModelCache: (model?: ModelPreset | SavedModel) => Promise<void>;
 }
 const prefs = loadAiModelPreferences();
 const empty = { selectedPresetIds: {}, customOverrides: {} };
@@ -88,6 +93,12 @@ export const useAiStore = create<State>((set, get) => {
     }
   }
   return {
+    saved: [],
+    saveLocal: (source, options) => maintain(async () => {
+      await aiEngine.disposeAll();
+      const local = await customEngine.save(source, options);
+      set({ local, saved: [...get().saved, local] });
+    }),
     inspectorMode: 'Overview', open: false, modelPreferences: prefs, models: catalog(prefs), modelCacheStatus: {},
     choose(model) {
       if (get().busy) return;
@@ -99,12 +110,17 @@ export const useAiStore = create<State>((set, get) => {
         localStorage.setItem(catalogKey, JSON.stringify(models.filter(m => m.id.startsWith('custom:'))
           .map(({ task, modelId }) => ({ task, modelId }))));
       } catch { saved = false; }
-      set({ models, modelPreferences, error: undefined, retry: undefined, storageError: saved ? undefined : 'Preferences apply only to this session.' });
+      set({ local: model.task === 'ai-detect' ? undefined : get().local, models, modelPreferences, error: undefined, retry: undefined, storageError: saved ? undefined : 'Preferences apply only to this session.' });
       void get().refresh();
     },
     async refresh() {
       const id = ++refreshId;
       try {
+        if (globalThis.indexedDB) {
+          const saved = await customEngine.list().catch(() => get().saved);
+          if (id !== refreshId) return;
+          set({ saved });
+        }
         const aiCapabilities = await aiEngine.getCapabilities();
         if (id !== refreshId) return;
         set({ aiCapabilities });
@@ -125,6 +141,12 @@ export const useAiStore = create<State>((set, get) => {
     },
     disposeAll: () => maintain(() => aiEngine.disposeAll()),
     clearModelCache: model => maintain(async () => {
+      if (!model || 'bytes' in model) {
+        const removed = model ? [model] : globalThis.indexedDB ? await customEngine.list() : [];
+        if (removed.length) await customEngine.remove(removed);
+        if (!model || model.id === get().local?.id) set({ local: undefined });
+        if (model) return;
+      }
       const results = await Promise.allSettled((model ? [model] : get().models).map(m =>
         aiEngine.clearModelCache(m.task, { preferences: selectModel(empty, m) })));
       if (results.some(r => r.status === 'rejected')) throw new Error('Some models could not be cleared. Retry deletion.');
@@ -132,6 +154,7 @@ export const useAiStore = create<State>((set, get) => {
     cancel() {
       generation++;
       refreshId++;
+      customEngine.cancel();
       aiEngine.cancel();
       set({ busy: undefined, downloadProgress: undefined, error: undefined, retry: undefined });
     },
@@ -150,14 +173,15 @@ export const useAiStore = create<State>((set, get) => {
       };
       set({ busy: job, error: undefined, retry: undefined, downloadProgress: undefined });
       try {
-        if (clear) {
+        const local = job === 'ai-detect' && get().local;
+        if (clear && !local) {
           await aiEngine.clearModelCache(clear, { preferences });
           if (!current()) return;
         }
         if (job === 'ai-detect') {
-          const aiDetectionResult = await aiEngine.runAiDetection(originalBuffer, {
-            preferences, metadata: inspectResult.metadata, markers: inspectResult.evidence.aiMarkers,
-          }, progress);
+          const detection = { preferences, metadata: inspectResult.metadata, markers: inspectResult.evidence.aiMarkers };
+          const aiDetectionResult = local ? await customEngine.run(local.id, originalBuffer, detection)
+            : await aiEngine.runAiDetection(originalBuffer, detection, progress);
           if (current()) set({ aiDetectionResult });
         } else if (job === 'depth') {
           const aiDepthResult = await aiEngine.runDepthEstimation(originalBuffer, { preferences }, progress);

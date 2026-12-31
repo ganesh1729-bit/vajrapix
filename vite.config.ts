@@ -34,16 +34,24 @@ function collectShellScripts(): Plugin {
   };
 }
 
-function omitOrtWasm(): Plugin {
+function splitOrtWasm(): Plugin {
   return {
-    name: 'omit-cdn-ort-wasm',
+    name: 'split-local-ort-wasm',
     apply: 'build',
     generateBundle: {
       order: 'post',
       handler(_options, bundle) {
-        // Transformers.js supplies its own version-matched jsDelivr URLs.
+        // Keep the local WebGPU runtime under the per-asset Cloudflare limit.
         for (const [name, entry] of Object.entries(bundle)) {
-          if (entry.type === 'asset' && ortWasmAsset.test(name)) delete bundle[name];
+          if (entry.type !== 'asset' || !ortWasmAsset.test(name) || entry.source.length < assetSizeLimit) continue;
+          if (!name.includes('.asyncify-')) {
+            delete bundle[name];
+            continue;
+          }
+          for (const [i, chunk] of [entry.source.slice(0, 16 << 20), entry.source.slice(16 << 20)].entries()) {
+            this.emitFile({ type: 'asset', fileName: name.replace('.asyncify-', '.part' + i + '-'), source: chunk });
+          }
+          delete bundle[name];
         }
       },
     },
@@ -84,8 +92,13 @@ function verifyCloudflareAssets(): Plugin {
 
 function workerHeaders(server: ViteDevServer | PreviewServer) {
   server.middlewares.use((req, res, next) => {
-    if (/^\/(?:src\/workers\/ai\.worker\.ts|assets\/ai\.worker-[\w-]+\.js)(?:\?|$)/.test(req.url ?? '')) {
-      for (const { key, value } of headers[0]!.headers) res.setHeader(key, value);
+    const path = req.url?.split('?')[0];
+    for (const rule of headers) {
+      const prefix = rule.source.split(':')[0]!;
+      const source = '/src/workers/' + prefix.slice('/assets/'.length, -1) + '.ts';
+      if (path === source || (path?.startsWith(prefix) && path.endsWith('.js'))) {
+        for (const { key, value } of rule.headers) res.setHeader(key, value);
+      }
     }
     next();
   });
@@ -98,14 +111,24 @@ const vaultFileHandler = {
   icons: [{ src: '/vj-file-256x256.png', sizes: '256x256', type: 'image/png' }],
 };
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [
+    // Only the separate Tauri bundle can talk to the in-process binary IPC handler.
+    // Android needs this channel for large replies even when requests use postMessage.
+    mode === 'native' && {
+      name: 'tauri-local-ipc',
+      transformIndexHtml(html) {
+        return html.replace("connect-src 'none';", 'connect-src ipc://localhost http://ipc.localhost;')
+          .replace('initial-scale=1.0', 'initial-scale=1.0, viewport-fit=cover');
+      },
+    },
     { name: 'ai-worker-csp', configureServer: workerHeaders, configurePreviewServer: workerHeaders },
-    omitOrtWasm(),
+    splitOrtWasm(),
     react(),
     tailwindcss(),
     collectShellScripts(),
     VitePWA({
+      disable: mode === 'native',
       registerType: 'autoUpdate',
       integration: {
         beforeBuildServiceWorker({ workbox }) {
@@ -137,21 +160,32 @@ export default defineConfig({
           'vj-file-*.png', 'showcase/*.webp', 'assets/*.css', 'assets/*-latin-*.woff2'],
         globIgnores: ['**/locale-*.js', '**/*.{mp4,webm}', '**/worker.min*.js', '**/*.worker-*.js', '**/*{ort-wasm,onnx,tesseract,c2pa,pdfkit,three-}*'],
         runtimeCaching: [{
-          urlPattern: ({ sameOrigin, url }) => sameOrigin && /^\/assets\/[\w.-]+-[\w-]{8}\.(js|wasm)$/.test(url.pathname),
+          urlPattern: ({ sameOrigin, url }) => sameOrigin && /^\/assets\/[\w.-]+-[\w-]{8}\.(js|mjs|wasm)$/.test(url.pathname),
           handler: 'CacheFirst',
           options: { cacheName: 'vajrapix-tools', expiration: { maxEntries: 128 } },
         }],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       },
     }),
-    verifyCloudflareAssets(),
+    mode !== 'native' && verifyCloudflareAssets(),
   ],
   worker: {
     format: 'es',
   },
   build: {
+    outDir: mode === 'native' ? 'dist-native' : 'dist',
     // Keep small bundled fonts on the same origin under the strict CSP.
     assetsInlineLimit: 0,
     target: 'es2022',
   },
-});
+  clearScreen: false,
+  server: {
+    // React Refresh injects an inline preamble and requires a socket, both blocked by CSP.
+    hmr: false,
+    port: 5173,
+    strictPort: true,
+    watch: {
+      ignored: ["**/src-tauri/**"],
+    },
+  },
+}));

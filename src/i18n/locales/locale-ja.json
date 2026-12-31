@@ -1,4 +1,11 @@
 {
+  "New version available · Refresh": "新しいバージョンがあります · 更新",
+  "Reload": "再読み込み",
+  "Dismiss": "閉じる",
+  "Update check complete.": "更新の確認が完了しました。",
+  "Update failed. Check your connection and try again.": "更新できませんでした。接続を確認して再試行してください。",
+  "Check for updates": "更新を確認",
+  "Clear offline cache & reload": "オフラインキャッシュを消去して再読み込み",
   "Language": "言語",
   "Home": "ホーム",
   "Inspector": "画像検査",

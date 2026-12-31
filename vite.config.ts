@@ -128,8 +128,12 @@ export default defineConfig({
         file_handlers: [vaultFileHandler],
       },
       workbox: {
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
+        // Each controller serves its own revision of the offline shell.
         navigateFallback: '/index.html',
-        globPatterns: ['index.html', 'registerSW.js', 'manifest.webmanifest', '*.svg', 'pwa-*.png',
+        globPatterns: ['index.html', 'assets/workbox-window*.js', 'manifest.webmanifest', '*.svg', 'pwa-*.png',
           'vj-file-*.png', 'showcase/*.webp', 'assets/*.css', 'assets/*-latin-*.woff2'],
         globIgnores: ['**/locale-*.js', '**/*.{mp4,webm}', '**/worker.min*.js', '**/*.worker-*.js', '**/*{ort-wasm,onnx,tesseract,c2pa,pdfkit,three-}*'],
         runtimeCaching: [{

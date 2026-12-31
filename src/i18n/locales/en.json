@@ -1,4 +1,11 @@
 {
+  "New version available · Refresh": "New version available · Refresh",
+  "Reload": "Reload",
+  "Dismiss": "Dismiss",
+  "Update check complete.": "Update check complete.",
+  "Update failed. Check your connection and try again.": "Update failed. Check your connection and try again.",
+  "Check for updates": "Check for updates",
+  "Clear offline cache & reload": "Clear offline cache & reload",
   "Language": "Language",
   "Home": "Home",
   "Inspector": "Inspector",

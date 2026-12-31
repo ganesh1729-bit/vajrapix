@@ -47,7 +47,7 @@ it('detects regional preferences and respects a saved choice across renders', as
   }
 });
 
-it('keeps eight on-demand language chunks and heavy assets out of the production precache', async () => {
+it('builds live-update headers and a revisioned offline shell without lazy locales or tools', async () => {
   if (!existsSync('dist/sw.js') || !readdirSync('dist/assets').some(file => file.startsWith('locale-'))) {
     const { build } = await import('vite');
     await build({ logLevel: 'error' });
@@ -58,8 +58,18 @@ it('keeps eight on-demand language chunks and heavy assets out of the production
     expect(files.some(file => new RegExp('^locale-' + code + '-[\\w-]{8}\\.js$').test(file))).toBe(true);
   }
   const sw = readFileSync('dist/sw.js', 'utf8');
+  const rules = readFileSync('dist/_headers', 'utf8').replaceAll('\r', '').trim().split(/\n\n+/);
+  for (const path of ['/', '/index.html', '/sw.js', '/registerSW.js', '/manifest.webmanifest', '/assets/*']) {
+    const policy = path === '/assets/*' ? 'public, max-age=31536000, immutable' : 'no-cache, no-store, must-revalidate';
+    expect(rules).toContain(path + '\n  ! Cache-Control\n  Cache-Control: ' + policy);
+  }
+  for (const method of ['skipWaiting()', 'clientsClaim()', 'cleanupOutdatedCaches()']) {
+    expect(sw).toContain(method);
+  }
+  expect(sw).toContain('createHandlerBoundToURL("/index.html")');
   const precache = sw.match(/precacheAndRoute\(\[([\s\S]*?)\],/)?.[1];
-  expect(precache).toContain('index.html');
+  expect(precache).toMatch(/url:"index\.html",revision:"[\da-f]+"/);
+  expect(precache).toContain('workbox-window');
   expect(precache).not.toMatch(/locale-|worker\.min|\.worker-|pdfkit|ort-wasm|onnx|tesseract|c2pa|three-|View-|\.wasm|\.mp4|\.webm\b/i);
   expect(sw).toContain('CacheFirst');
   expect(sw).toContain('vajrapix-tools');

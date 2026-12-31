@@ -1,6 +1,21 @@
 import { AlertTriangle, CheckCircle2, Info, RotateCcw, X } from 'lucide-react';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { ActionButton } from './ActionButton';
+import { useLanguage } from '../../i18n';
+import { useUpdatePrompt } from '../../pwa';
+
+export function UpdateBanner({ visible }: { visible: boolean }) {
+  const { t } = useLanguage();
+  return <div role="status" aria-live="polite" aria-atomic="true">
+    {visible && <div className="fixed top-5 left-1/2 z-[100] flex w-max max-w-[92vw] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-table border border-border-ink bg-surface-1 px-4 py-3 text-sm font-semibold text-ink-primary shadow-tactile">
+      <span>{t('New version available · Refresh')}</span>
+      <ActionButton size="sm" variant="primary" onClick={() => window.location.reload()}>{t('Reload')}</ActionButton>
+      <ActionButton size="sm" variant="secondary" onClick={() => useUpdatePrompt.setState({ visible: false })}>
+        {t('Dismiss')}
+      </ActionButton>
+    </div>}
+  </div>;
+}
 
 export function ToastBanner() {
   const toast = useWorkspaceStore((s) => s.toast);

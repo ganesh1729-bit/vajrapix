@@ -1,4 +1,11 @@
 {
+  "New version available · Refresh": "إصدار جديد متاح · تحديث",
+  "Reload": "إعادة التحميل",
+  "Dismiss": "تجاهل",
+  "Update check complete.": "اكتمل البحث عن تحديثات.",
+  "Update failed. Check your connection and try again.": "فشل التحديث. تحقّق من اتصالك وحاول مجددًا.",
+  "Check for updates": "البحث عن تحديثات",
+  "Clear offline cache & reload": "مسح ذاكرة التخزين المؤقت بلا اتصال وإعادة التحميل",
   "Language": "اللغة",
   "Home": "الرئيسية",
   "Inspector": "الفاحص",

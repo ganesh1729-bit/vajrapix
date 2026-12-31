@@ -1,4 +1,11 @@
 {
+  "New version available · Refresh": "Nova versão disponível · Atualizar",
+  "Reload": "Recarregar",
+  "Dismiss": "Dispensar",
+  "Update check complete.": "Verificação de atualizações concluída.",
+  "Update failed. Check your connection and try again.": "Falha na atualização. Verifique sua conexão e tente novamente.",
+  "Check for updates": "Verificar atualizações",
+  "Clear offline cache & reload": "Limpar cache offline e recarregar",
   "Language": "Idioma",
   "Home": "Início",
   "Inspector": "Inspetor",

@@ -1,4 +1,5 @@
 import { useLanguage } from './i18n';
+import { useUpdatePrompt } from './pwa';
 import { listenHistory } from './core/navigation/router';
 import { useAiStore } from './store/useAiStore';
 
@@ -8,7 +9,7 @@ import { AlertTriangle, RotateCcw } from 'lucide-react';
 import { ActionButton } from './components/common/ActionButton';
 import { GlobalDropOverlay } from './components/common/Dropzone';
 import { PanelCard } from './components/common/PanelCard';
-import { InlineErrorBanner, ToastBanner } from './components/common/ToastBanner';
+import { InlineErrorBanner, ToastBanner, UpdateBanner } from './components/common/ToastBanner';
 import { Navbar } from './components/layout/Navbar';
 import { WorkspaceShell } from './components/layout/WorkspaceShell';
 import { useWorkspaceStore, type WorkspaceTab } from './store/useWorkspaceStore';
@@ -93,6 +94,7 @@ function ActiveToolPanel() {
 }
 
 export function App() {
+  const updateVisible = useUpdatePrompt(s => s.visible);
   const { t } = useLanguage();
   useFileLaunch();
   const page = useWorkspaceStore(s => s.page);
@@ -170,6 +172,7 @@ export function App() {
         </Navbar>
         <GlobalDropOverlay />
         <ToastBanner />
+        <UpdateBanner visible={updateVisible} />
       </div>
     </AppErrorBoundary>
   );

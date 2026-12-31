@@ -1,4 +1,11 @@
 {
+  "New version available · Refresh": "नया संस्करण उपलब्ध है · रीफ़्रेश करें",
+  "Reload": "फिर से लोड करें",
+  "Dismiss": "बंद करें",
+  "Update check complete.": "अपडेट की जाँच पूरी हुई।",
+  "Update failed. Check your connection and try again.": "अपडेट विफल रहा। कनेक्शन जाँचकर फिर से प्रयास करें।",
+  "Check for updates": "अपडेट की जाँच करें",
+  "Clear offline cache & reload": "ऑफ़लाइन कैश साफ़ करके फिर से लोड करें",
   "Language": "भाषा",
   "Home": "मुखपृष्ठ",
   "Inspector": "निरीक्षक",

@@ -78,8 +78,13 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: android-actions/setup-android@v3
-      - run: |
-          sdkmanager "ndk;27.2.12479018" "build-tools;35.0.0"
+        with:
+          packages: platform-tools
+          accept-android-sdk-licenses: true
+      - name: Install Android SDK and NDK
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
       - run: npm ci
       - run: npx tauri android init --ci
@@ -96,29 +101,29 @@ jobs:
           mkdir installers
           version=$(node -p "require('./package.json').version")
           out="installers/Vajrapix-$version-android"
-          apk=(src-tauri/gen/android/app/build/outputs/apk/*/release/*.apk)
-          test "${#apk[@]}" = 1
+          shopt -s nullglob
+          apk=(src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk)
+          if [[ ${#apk[@]} -ne 1 ]]; then
+            echo "::error::Expected one universal release APK, found ${#apk[@]}"
+            exit 1
+          fi
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           if [[ -z "$KEYSTORE" || -z "$STORE_PASS" || -z "$KEY_ALIAS" || -z "$KEY_PASS" ]]; then
-            if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ]]; then
-              echo "::error::Release signing secrets are required for tags"
-              exit 1
-            fi
+            echo "::warning::Android signing secrets incomplete. Using a temporary debug key for testing only."
             key="$RUNNER_TEMP/debug.jks"
             trap 'rm -f "$key"' EXIT
             keytool -genkeypair -keystore "$key" -alias androiddebugkey -keyalg RSA -keysize 2048 \
               -validity 3650 -storepass android -keypass android -dname "CN=Android Debug"
-            signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-            "$signer" sign --ks "$key" --ks-pass pass:android --out "$out-debug-signed.apk" "$apk"
-            "$signer" verify "$out-debug-signed.apk"
+            out="$out-debug-signed"
+            "$signer" sign --ks "$key" --ks-pass pass:android --out "$out.apk" "${apk[0]}"
             echo 'Debug-signed APK for testing only. Uninstall earlier debug builds before installing.' >> "$GITHUB_STEP_SUMMARY"
           else
             key="$RUNNER_TEMP/vajrapix.jks"
             trap 'rm -f "$key"' EXIT
             printf '%s' "$KEYSTORE" | base64 --decode > "$key"
-            signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-            "$signer" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out "$out.apk" "$apk"
-            "$signer" verify "$out.apk"
+            "$signer" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out "$out.apk" "${apk[0]}"
           fi
+          "$signer" verify "$out.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: installers-android

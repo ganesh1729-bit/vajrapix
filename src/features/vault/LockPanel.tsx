@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n';
 import { useCallback, useEffect, useState } from 'react';
 import { FileCode, FileLock2, Image, Vault } from 'lucide-react';
 import { imageEngine, isPrfSupported } from '../../workers/workerClient';
@@ -37,6 +38,7 @@ function Keypair() {
 }
 
 export function LockPanel() {
+  const { t } = useLanguage();
   const [format, choose] = useState<Format>('vj');
   const [password, change] = useState('');
   const [preset, select] = useState<'interactive' | 'paranoid'>('interactive');
@@ -79,7 +81,7 @@ export function LockPanel() {
   }
   return <form onSubmit={e => { e.preventDefault(); void lock(); }} onChange={() => finish(undefined)}>
     <fieldset disabled={isLoading} className="min-w-0 space-y-4">
-      <legend className="mb-2 font-semibold">Output format</legend>
+      <legend className="mb-2 font-semibold">{t('Output format')}</legend>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         {cards.map(([id, label, hint, Icon]) => <button key={id} type="button" aria-pressed={format === id}
           onClick={() => { if (format !== id) { choose(id); finish(undefined); setCover(undefined); } }}
@@ -89,7 +91,7 @@ export function LockPanel() {
         </button>)}
       </div>
       {format === 'vj.png' && <CoverPicker change={changeCover} />}
-      <Secret label="Password" value={password} change={change} creating />
+      <Secret label={t('Password')} value={password} change={change} creating />
       {format !== 'pdf' && <div className="flex flex-wrap items-center gap-2">
         <span className="font-mono text-xs">Argon2id</span>
         {(['interactive','paranoid'] as const).map(p => <button type="button" key={p} aria-pressed={preset === p}
@@ -100,7 +102,7 @@ export function LockPanel() {
       {native && <div className="space-y-2 border-y border-border-subtle py-3 text-xs">
         <p className="text-ink-secondary">Each additional key can open this vault on its own.</p>
         <label className="flex items-center gap-2"><input type="checkbox" checked={bio} disabled={!supported}
-          onChange={e => toggle(e.target.checked)} />Biometric / Passkey {supported ? '· register when locking' : '· PRF unavailable'}</label>
+          onChange={e => toggle(e.target.checked)} />{t('Biometric / Passkey')} {supported ? '· register when locking' : '· PRF unavailable'}</label>
         <details className="space-y-2" open={recipient ? true : undefined}>
           <summary className="cursor-pointer font-semibold">Recipient public key · X25519</summary>
           <input className={field} placeholder="Raw public key · base64url" value={recipient}
@@ -109,9 +111,9 @@ export function LockPanel() {
         <Keypair />
       </div>}
       <label className="flex items-center gap-2"><input type="checkbox" checked={clean}
-        onChange={e => sanitize(e.target.checked)} />Sanitize pixels before locking</label>
+        onChange={e => sanitize(e.target.checked)} />{t('Sanitize pixels before locking')}</label>
       {validationError && <p role="alert" className="text-xs text-danger">{validationError}</p>}
-      <button className={primary + ' w-full'} disabled={!password || (format === 'vj.png' && !cover) || !!validationError || isLoading}>{isLoading ? 'Sealing…' : 'Lock image'}</button>
+      <button className={primary + ' w-full'} disabled={!password || (format === 'vj.png' && !cover) || !!validationError || isLoading}>{isLoading ? 'Sealing…' : t('Lock image')}</button>
     </fieldset>
     {result && <div className="mt-4 space-y-3" role="status">
       <div className={terminal}>
@@ -121,8 +123,8 @@ export function LockPanel() {
         <div>{result.file.name} · {result.file.size.toLocaleString()} bytes</div>
       </div>
       <div className="flex gap-2">
-        <button type="button" className={primary} onClick={() => download(result.file)}>Download</button>
-        <button type="button" className={button} onClick={() => share(result.file)}>Share</button>
+        <button type="button" className={primary} onClick={() => download(result.file)}>{t('Download')}</button>
+        <button type="button" className={button} onClick={() => share(result.file)}>{t('Share')}</button>
       </div>
     </div>}
   </form>;

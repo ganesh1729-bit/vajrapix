@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n';
 import { Lock, Stamp } from 'lucide-react';
 import { useState } from 'react';
 import { PanelCard } from '../../components/common/PanelCard';
@@ -7,6 +8,7 @@ import { VisibleTab } from './VisibleTab';
 type WatermarkTab = 'visible' | 'lsb';
 
 export function WatermarkView() {
+  const { t } = useLanguage();
   const [tab, setTab] = useState<WatermarkTab>('visible');
 
   return (
@@ -18,10 +20,10 @@ export function WatermarkView() {
           </span>
           <div>
             <h2 className="text-base font-semibold tracking-tight text-ink-primary">
-              Watermark Studio
+              {t('Watermark Studio')}
             </h2>
             <p className="text-xs text-ink-secondary">
-              Visible overlays &amp; encrypted lossless LSB steganography
+              {t('Visible overlays & encrypted lossless LSB steganography')}
             </p>
           </div>
         </div>
@@ -44,7 +46,7 @@ export function WatermarkView() {
             }`}
           >
             <Stamp className="h-3.5 w-3.5" aria-hidden="true" />
-            Visible Mark
+            {t('Visible Mark')}
           </button>
           <button
             type="button"
@@ -58,7 +60,7 @@ export function WatermarkView() {
             }`}
           >
             <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-            Invisible LSB
+            {t('Invisible LSB')}
           </button>
         </div>
 

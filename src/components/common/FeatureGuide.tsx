@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n';
 import { Share2 } from 'lucide-react';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { copyTextToClipboard } from '../../utils/format';
@@ -20,12 +21,13 @@ async function shareSite() {
 }
 
 export function FeatureGuide() {
+  const { t } = useLanguage();
   return (
     <section className="mt-12">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h2 className="text-2xl font-bold tracking-tight">Share Vajrapix</h2>
+        <h2 className="text-2xl font-bold tracking-tight">{t('Share Vajrapix')}</h2>
         <ActionButton icon={<Share2 size={16} />} onClick={shareSite}>
-          Share Website{typeof globalThis.navigator?.share !== 'function' && ' · Copy Link'}
+          {t('Share Website')}{typeof globalThis.navigator?.share !== 'function' && ' · ' + t('Copy Link')}
         </ActionButton>
       </div>
     </section>

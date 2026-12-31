@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n';
 import { SharePhoto } from '../../components/common/SharePhoto';
 import { useEffect, useRef, useState } from 'react';
 import { ActionButton } from '../../components/common/ActionButton';
@@ -52,6 +53,7 @@ async function readLogo(file: File): Promise<RawPixelBuffer> {
 }
 
 export function VisibleTab() {
+  const { t } = useLanguage();
   const name = useWorkspaceStore(s => s.name);
   const [logoMode, setLogoMode] = useState(false);
   const [loadingLogo, setLoadingLogo] = useState(false);
@@ -93,9 +95,9 @@ export function VisibleTab() {
             setLoadingLogo(false);
             setLogoMode(false);
             update({ logo: undefined });
-          }}>Text</ActionButton>
+          }}>{t('Text')}</ActionButton>
         <ActionButton variant={logoMode ? 'primary' : 'secondary'} aria-pressed={logoMode}
-          onClick={() => setLogoMode(true)}>Image / logo</ActionButton>
+          onClick={() => setLogoMode(true)}>{t('Image / logo')}</ActionButton>
       </div>
       {logoMode ? (
         <>
@@ -113,7 +115,7 @@ export function VisibleTab() {
         </>
       ) : (
         <>
-          <TactileInput id="wm-text" label="Watermark text" value={opts.text} maxLength={512}
+          <TactileInput id="wm-text" label={t('Watermark text')} value={opts.text} maxLength={512}
             onChange={e => update({ text: e.target.value })} />
           <div className="grid grid-cols-2 gap-4">
             <TactileSelect id="wm-font" label="Local font" options={fonts} value={opts.fontFamily ?? 'sans-serif'}
@@ -133,15 +135,15 @@ export function VisibleTab() {
           </div>
         </>
       )}
-      <TactileSlider id="wm-opacity" label="Opacity (%)" min={5} max={100}
+      <TactileSlider id="wm-opacity" label={t('Opacity (%)')} min={5} max={100}
         value={Math.round(opts.opacity * 100)} onChange={v => update({ opacity: v / 100 })} />
-      <TactileSlider id="wm-angle" label="Rotation (°)" min={-180} max={180}
+      <TactileSlider id="wm-angle" label={t('Rotation (°)')} min={-180} max={180}
         value={opts.angleDeg} onChange={angleDeg => update({ angleDeg })} />
       <div className="grid grid-cols-2 gap-2 border-t border-border-subtle pt-4">
         <ActionButton variant={tiled ? 'primary' : 'secondary'} aria-pressed={tiled}
-          onClick={() => update({ position: 'tiled' })}>Tiled grid</ActionButton>
+          onClick={() => update({ position: 'tiled' })}>{t('Tiled grid')}</ActionButton>
         <ActionButton variant={!tiled ? 'primary' : 'secondary'} aria-pressed={!tiled}
-          onClick={() => update({ position: 'center' })}>Single anchor</ActionButton>
+          onClick={() => update({ position: 'center' })}>{t('Single anchor')}</ActionButton>
       </div>
       {tiled ? (
         <>
@@ -166,10 +168,10 @@ export function VisibleTab() {
         </>
       )}
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] items-end gap-4">
-        <TactileSelect id="wm-format" label="Format" options={formats} value={format}
+        <TactileSelect id="wm-format" label={t('Format')} options={formats} value={format}
           onChange={e => setFormat(e.target.value as ExportFormat)} />
         <ActionButton variant="primary" disabled={!blob} onClick={() => blob && downloadBlob(blob,
-          `${stripFileExtension(name)}_marked.${extensionForMime(format)}`)}>Download watermark</ActionButton>
+          `${stripFileExtension(name)}_marked.${extensionForMime(format)}`)}>{t('Download watermark')}</ActionButton>
         <div className="col-span-2"><SharePhoto requireOutput disabled={!blob} /></div>
       </div>
     </div>

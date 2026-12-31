@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n';
 import { useState } from 'react';
 import type { BinaryChunkInfo, ParsedMetadata } from '../../types/metadata';
 
@@ -22,6 +23,7 @@ function HexView({ source, chunk, prefix }: { source: ArrayBuffer; chunk: Binary
 const categories = ['all', 'device', 'location', 'datetime', 'software', 'camera', 'other', 'chunks'];
 const limit = 30;
 export function MetadataTable({ metadata, source }: { metadata: ParsedMetadata; source: ArrayBuffer }) {
+  const { t } = useLanguage();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('all');
   const [page, setPage] = useState(0);
@@ -38,7 +40,7 @@ export function MetadataTable({ metadata, source }: { metadata: ParsedMetadata; 
     <details className="terminal">
       <summary className="font-semibold text-signal py-2">Tag &amp; chunk explorer · {metadata.entries.length + metadata.binaryChunks.length}</summary>
       <div className="flex flex-wrap gap-2 py-4">
-        <input type="search" aria-label="Search tags and chunks" placeholder="Search tags and chunks" value={search}
+        <input type="search" aria-label={t('Search tags and chunks')} placeholder={t('Search tags and chunks')} value={search}
           onChange={e => { setSearch(e.target.value); setPage(0); }}
           className="min-w-0 flex-1 rounded-control border border-signal bg-matrix p-2 placeholder:text-value" />
         <select aria-label="Filter category" value={category} onChange={e => { setCategory(e.target.value); setPage(0); }}

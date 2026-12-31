@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Search, X } from 'lucide-react';
 import { searchTools, type PageId } from '../../config/tools';
@@ -20,16 +21,17 @@ export function Modal({ children, close, label, drawer = false }: {
 }
 
 export function CommandPalette({ go, close }: { go: (id: PageId) => void; close: () => void }) {
+  const { t, label: translate } = useLanguage();
   const [query, change] = useState('');
   const [selected, select] = useState(0);
-  const results = searchTools(query);
+  const results = searchTools(query, translate);
   useEffect(() => {
     document.getElementById('command-' + selected)?.scrollIntoView({ block: 'nearest' });
   }, [selected, query]);
-  return <Modal label="Search tools" close={close}>
+  return <Modal label={t('Search tools')} close={close}>
     <div className="flex items-center gap-3 border-b border-border-subtle p-4">
       <Search size={18} />
-      <input autoFocus aria-label="Search tools" placeholder="Search tools (Ctrl+K)" value={query}
+      <input autoFocus aria-label={t('Search tools')} placeholder={t('Search tools') + ' (Ctrl+K)'} value={query}
         className="min-w-0 flex-1 outline-none!" onChange={e => { change(e.target.value); select(0); }}
         onKeyDown={e => {
           if (e.nativeEvent.isComposing || !results.length) return;
@@ -39,17 +41,17 @@ export function CommandPalette({ go, close }: { go: (id: PageId) => void; close:
             select((selected + (e.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length);
           }
         }} />
-      <button aria-label="Close search" onClick={close}><X size={18} /></button>
+      <button aria-label={t('Close search')} onClick={close}><X size={18} /></button>
     </div>
     <div className="max-h-[60dvh] overflow-auto p-2 editorial-scroll">
-      {!results.length && <p role="status" className="p-4 text-sm">No matching tools or pages.</p>}
+      {!results.length && <p role="status" className="p-4 text-sm">{t('No matching tools or pages.')}</p>}
       {results.map(({ id, icon: Icon, color, label, shortDescription }, i) =>
         <button key={id} id={'command-' + i} onClick={() => go(id)}
-          className={'flex w-full items-center gap-3 rounded-table p-3 text-left hover:bg-surface-2 ' +
+          className={'flex w-full items-center gap-3 rounded-table p-3 text-start hover:bg-surface-2 ' +
             (selected === i ? 'bg-accent-soft' : '')}>
           <Icon size={19} className={color} />
-          <span className="flex-1 text-sm font-semibold">{label}
-            <span className="block text-xs font-normal text-ink-secondary">{shortDescription}</span>
+          <span className="flex-1 text-sm font-semibold">{t(label)}
+            <span className="block text-xs font-normal text-ink-secondary">{t(shortDescription)}</span>
           </span>
           {selected === i && <kbd>↵</kbd>}
         </button>)}

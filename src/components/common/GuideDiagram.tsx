@@ -1,7 +1,9 @@
+import { useLanguage } from '../../i18n';
 const green = '#59efbf', amber = '#ffc26c';
 const range = (n:number) => Array.from({length:n}, (_,i) => i);
 
 export function Diagram({ topic, value }: {topic:string; value:number}) {
+  const { t: tr } = useLanguage();
   const t = value / 100;
   const x = 20 + t * 280;
   const dots = range(260);
@@ -14,7 +16,7 @@ export function Diagram({ topic, value }: {topic:string; value:number}) {
           fill={patch ? amber : green} opacity={.08+t*(patch ? 1.2 : col === row ? .9 : .18)}/>;
       })}
       <path d="M194 87L224 23L254 87M206 64H242" stroke={green} strokeWidth="4" opacity={t+.1}/>
-      <text x="92" y="122">Pasted patch</text><text x="224" y="122">Sharp type</text>
+      <text x="92" y="122">{tr('Pasted patch')}</text><text x="224" y="122">{tr('Sharp type')}</text>
     </>,
     JPEG: () => <>
       <path d="M20 14V98H300" stroke="#617971"/>

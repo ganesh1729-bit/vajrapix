@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n';
 import { Credentials } from './Credentials';
 import { useEvidence } from '../../components/layout/caseState';
 import { useState } from 'react';
@@ -8,6 +9,7 @@ import { PrivacyBadge } from '../../components/common/PrivacyBadge';
 import type { InspectResult } from '../../types/metadata';
 
 export function RiskSummaryCard({ report, onStripClick }: { report: InspectResult; onStripClick: () => void }) {
+  const { t, label: translate } = useLanguage();
   const { metadata: m, risk, evidence: e } = report;
   const [expanded, setExpanded] = useState(false);
   const {c2pa}=useEvidence();
@@ -24,8 +26,8 @@ export function RiskSummaryCard({ report, onStripClick }: { report: InspectResul
     <>
       <PanelCard className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-lg font-bold">Provenance Verdict</h1>
-          <PrivacyBadge level={risk.level} label={'Privacy Exposure · ' + exposure} size="md" />
+          <h1 className="text-lg font-bold">{t('Provenance Verdict')}</h1>
+          <PrivacyBadge level={risk.level} label={t('Privacy Exposure') + ' · ' + translate(exposure)} size="md" />
         </div>
         <p className="text-sm leading-relaxed">{report.summary?.verdict}</p>
         <div className="flex items-center gap-4">
@@ -35,7 +37,7 @@ export function RiskSummaryCard({ report, onStripClick }: { report: InspectResul
         <Credentials />
         <ActionButton variant="primary" aria-expanded={expanded} className="w-full"
           onClick={() => setExpanded(!expanded)} icon={<BookOpen size={16} />}>
-          {expanded ? 'Hide summary' : 'Summarize in Plain English'}
+          {expanded ? t('Hide summary') : t('Summarize in Plain English')}
         </ActionButton>
         {expanded && <div className="space-y-3 rounded-table bg-surface-2 p-4 text-sm leading-relaxed">
           {report.summary?.paragraphs.map((text, index) => <p key={index} className={text.startsWith('Local AI Check') ? 'border-t border-border-subtle pt-3' : undefined}>
@@ -45,12 +47,12 @@ export function RiskSummaryCard({ report, onStripClick }: { report: InspectResul
           </p>)}
         </div>}
         <ActionButton onClick={onStripClick}>
-          Sanitize this image <ArrowRight size={16} />
+          {t('Sanitize this image')} <ArrowRight size={16} />
         </ActionButton>
       </PanelCard>
       <section className="terminal space-y-2" aria-label="Matrix telemetry">
         <h2 className="flex justify-between gap-2 border-b border-signal/30 pb-2 font-semibold text-signal">
-          <span>TECHNICAL DETAILS</span>
+          <span>{t('TECHNICAL DETAILS')}</span>
           <span>{m.format.toUpperCase()} / {m.totalTagCount} FIELDS</span>
         </h2>
         <p><span className="text-signal">[PROCESSING]</span> {report.summary?.verdict}</p>

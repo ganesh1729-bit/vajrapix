@@ -42,10 +42,10 @@ export const tools = [
 export type PageId = typeof tools[number]['id'];
 export const tool = (id: PageId) => tools.find(item => item.id === id)!;
 
-export function searchTools(query: string) {
+export function searchTools(query: string, translate?: (value: string) => string) {
   const terms = query.trim().toLowerCase().split(/\s+/);
   return tools.filter(item => {
-    const index = [item.label, item.keywords, item.route, item.shortDescription, item.category].join(' ').toLowerCase();
+    const index = [translate?.(item.label), translate?.(item.shortDescription), item.label, item.keywords, item.route, item.shortDescription, item.category].join(' ').toLowerCase();
     return terms.every(term => index.includes(term));
   });
 }

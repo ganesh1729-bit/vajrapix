@@ -1,3 +1,4 @@
+import { useLanguage } from './i18n';
 import { listenHistory } from './core/navigation/router';
 import { useAiStore } from './store/useAiStore';
 
@@ -92,6 +93,7 @@ function ActiveToolPanel() {
 }
 
 export function App() {
+  const { t } = useLanguage();
   useFileLaunch();
   const page = useWorkspaceStore(s => s.page);
   useEffect(() => listenHistory(id => useWorkspaceStore.getState().navigate(id, true)), []);
@@ -147,11 +149,11 @@ export function App() {
     <AppErrorBoundary>
       <div className="flex min-h-screen bg-surface-0 text-ink-primary">
         <Navbar>
-          <Suspense fallback={<p role="status" className="p-5">Loading workspace…</p>}>
+          <Suspense fallback={<p role="status" className="p-5">{t('Loading workspace…')}</p>}>
             {page === 'privacy' || page === 'settings' || page === 'contact' ? (
               <main className="info-page w-full space-y-6 px-5 py-6 text-sm lg:px-8">
                 <InlineErrorBanner />
-                <Suspense fallback={<p role="status">Loading page…</p>}>
+                <Suspense fallback={<p role="status">{t('Loading page…')}</p>}>
                   {page === 'privacy' ? <PrivacyView /> : page === 'settings' ? <SettingsView /> : <ContactView />}
                 </Suspense>
               </main>

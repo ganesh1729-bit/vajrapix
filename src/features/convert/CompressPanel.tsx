@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n';
 import { useState } from 'react';
 import { ActionButton } from '../../components/common/ActionButton';
 import { PanelCard } from '../../components/common/PanelCard';
@@ -9,6 +10,7 @@ import { downloadBlob, formatBytes, stripFileExtension } from '../../utils/forma
 import { imageEngine } from '../../workers/workerClient';
 
 export function CompressPanel() {
+  const { t } = useLanguage();
   const { originalBuffer, name, processedBlob, processedMeta, clearProcessedOutput,
     setProcessedOutput, isLoading, setLoading, setError } = useWorkspaceStore();
   const [format, choose] = useState<CompressFormat>('image/webp');
@@ -49,7 +51,7 @@ export function CompressPanel() {
   return <PanelCard className="space-y-4">
     <form onChange={reset} onSubmit={e => { e.preventDefault(); void run(); }}>
       <fieldset disabled={isLoading} className="space-y-4">
-        <TactileSelect label="Output format" value={format}
+        <TactileSelect label={t('Output format')} value={format}
           options={['WebP','JPEG','AVIF','PNG'].map(label => ({ label, value: 'image/' + label.toLowerCase() }))}
           onChange={e => choose(e.target.value as CompressFormat)} />
         <div className="flex flex-wrap gap-2">
@@ -58,20 +60,20 @@ export function CompressPanel() {
             onClick={() => { reset(); toggle(!!i); }}>{label}</ActionButton>)}
         </div>
         {target ? <>
-          <TactileInput label="Target size (KB)" type="number" required min={1} value={kb}
+          <TactileInput label={t('Target size (KB)')} type="number" required min={1} value={kb}
             onChange={e => size(e.target.value)} />
           <div className="flex flex-wrap gap-2">
             {[100,250,500,1024].map(n => <ActionButton key={n} size="sm" type="button"
               onClick={() => { reset(); size(String(n)); }}>{n === 1024 ? '1 MB' : n + ' KB'}</ActionButton>)}
           </div>
-        </> : format !== 'image/png' && <TactileSlider label="Quality (%)" min={5} max={100}
+        </> : format !== 'image/png' && <TactileSlider label={t('Quality (%)')} min={5} max={100}
           value={quality} onChange={n => { reset(); adjust(n); }} />}
         {format === 'image/png' && <p className="text-sm">PNG is lossless. Reduce dimensions to save space.</p>}
         <div className="grid grid-cols-2 gap-3">
-          <TactileInput label="Max width (px)" type="number" min={1} value={width} onChange={e => setWidth(e.target.value)} />
-          <TactileInput label="Max height (px)" type="number" min={1} value={height} onChange={e => setHeight(e.target.value)} />
+          <TactileInput label={t('Max width (px)')} type="number" min={1} value={width} onChange={e => setWidth(e.target.value)} />
+          <TactileInput label={t('Max height (px)')} type="number" min={1} value={height} onChange={e => setHeight(e.target.value)} />
         </div>
-        <ActionButton type="submit" variant="primary">Compress image</ActionButton>
+        <ActionButton type="submit" variant="primary">{t('Compress image')}</ActionButton>
       </fieldset>
     </form>
     {result && processedBlob && <><div className="terminal" role="status">
@@ -79,6 +81,6 @@ export function CompressPanel() {
       {result.hitTarget !== null && <div>{result.hitTarget ? 'Target met' : 'Over target'} · {kb} KB</div>}
       {result.note}
     </div><ActionButton onClick={() => downloadBlob(processedBlob, processedMeta?.filename ?? name)}>
-      Download compressed image</ActionButton></>}
+      {t('Download compressed image')}</ActionButton></>}
   </PanelCard>;
 }

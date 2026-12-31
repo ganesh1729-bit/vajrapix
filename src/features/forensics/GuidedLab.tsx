@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n';
 import { saveEvidence } from '../../components/layout/caseState';
 import { useEffect, useState } from 'react';
 import type { Layer, ScanResult } from '../../core/forensics/triage';
@@ -60,6 +61,7 @@ interface Props {
 }
 
 export function GuidedLab({layer,select,manual,tune}:Props){
+  const { t, label: translate } = useLanguage();
   const {result,progress,error,rerun}=useScan();
   const {previewUrl,setProcessedOutput,clearProcessedOutput}=useWorkspaceStore();
   const [index,scrub]=useState(0);
@@ -95,25 +97,25 @@ export function GuidedLab({layer,select,manual,tune}:Props){
   };
   return <PanelCard className="min-w-0 space-y-3 text-sm">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="font-semibold">Top findings</h2>
+      <h2 className="font-semibold">{t('Top findings')}</h2>
       {report && <span className="font-mono text-xs">{report.width} × {report.height} · {report.durationMs} ms</span>}
-      <ActionButton size="sm" variant="secondary" onClick={()=>{focus(undefined);rerun();}}>Re-run Scan</ActionButton>
+      <ActionButton size="sm" variant="secondary" onClick={()=>{focus(undefined);rerun();}}>{t('Re-run Scan')}</ActionButton>
     </div>
     {error?<p role="alert" className="text-danger">{error}</p>:!report?
-      <div role="status">Scanning locally… <progress className="w-full" value={progress} max={100}/></div>:<>
-      <p className="font-semibold">{report.status}</p>
+      <div role="status">{t('Scanning locally…')} <progress className="w-full" value={progress} max={100}/></div>:<>
+      <p className="font-semibold">{translate(report.status)}</p>
       <p className="text-xs text-ink-secondary">Screening signals only. Resizing and normal processing can hide or mimic edits.</p>
       <div className="divide-y divide-border-subtle">
         {report.findings.map(f=><button key={f.layer} disabled={f.severity==='not_applicable'}
           aria-pressed={layer===f.layer} onClick={()=>choose(f.layer)}
-          className="block w-full rounded-control p-2 text-left enabled:hover:bg-surface-2 aria-pressed:bg-accent-soft">
-          <span className="flex flex-wrap items-center justify-between gap-1 font-semibold">{titles[f.layer]}
-            <span className={'rounded-full px-2 py-0.5 text-xs '+badge[f.severity]}>{f.severity.replace('_',' ')}</span>
+          className="block w-full rounded-control p-2 text-start enabled:hover:bg-surface-2 aria-pressed:bg-accent-soft">
+          <span className="flex flex-wrap items-center justify-between gap-1 font-semibold">{translate(titles[f.layer])}
+            <span className={'rounded-full px-2 py-0.5 text-xs '+badge[f.severity]}>{translate(f.severity.replace('_',' '))}</span>
           </span>
           <span className="text-xs text-ink-secondary">{f.summary}</span>
         </button>)}
       </div>
-      <ActionButton size="sm" variant={layer==='gradient'?'primary':'secondary'} onClick={()=>choose('gradient')}>Luminance Gradient</ActionButton>
+      <ActionButton size="sm" variant={layer==='gradient'?'primary':'secondary'} onClick={()=>choose('gradient')}>{t('Luminance Gradient')}</ActionButton>
       {thumb && <div className="space-y-2 text-xs">
         <div className="grid grid-cols-2 gap-2 text-center">
           <div><img src={previewUrl??undefined} alt="Main" className="h-28 w-full object-contain"/>Main Image</div>
@@ -140,8 +142,8 @@ export function GuidedLab({layer,select,manual,tune}:Props){
         {layer==='minimum' && <p>Red Q55 → violet Q96 · Grey means near-tied errors or too few non-edge pixels.</p>}
       </div>}
     </>}
-    <h3 className="font-semibold">{layer?titles[layer]+(layer==='ghost' && current?' · Q'+current.quality:''):manual}</h3>
-    {regions?.map((r,i)=><button key={r.id} className="block text-left text-xs hover:underline" onClick={()=>focus({...r})}>
+    <h3 className="font-semibold">{layer?translate(titles[layer])+(layer==='ghost' && current?' · Q'+current.quality:''):manual}</h3>
+    {regions?.map((r,i)=><button key={r.id} className="block text-start text-xs hover:underline" onClick={()=>focus({...r})}>
       #{i+1} ({Math.round(r.x*report!.width)}, {Math.round(r.y*report!.height)}) · {r.explanation}
     </button>)}
     {pairs?.map((p,i)=><div className="flex flex-wrap gap-2 text-xs" key={i}>

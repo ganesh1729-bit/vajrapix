@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n';
 import { useState } from 'react';
 import { Modal } from '../layout/CommandPalette';
 import { Diagram } from './GuideDiagram';
@@ -16,49 +17,52 @@ const lessons = {
 
 type Topic = keyof typeof lessons;
 export function VisualGuide({ ai = false }: {ai?: boolean}) {
+  const { t, label: translate } = useLanguage();
   const [topic, select] = useState<Topic>(ai ? 'AI' : 'ELA');
   const [value, adjust] = useState(68);
   const [title, label, explanation, tip] = lessons[topic];
   return <section className="@container space-y-5">
-    <h2 className="text-2xl font-bold tracking-tight">How Forensics &amp; AI Work</h2>
+    <h2 className="text-2xl font-bold tracking-tight">{t('How Forensics & AI Work')}</h2>
     <div className="flex flex-wrap gap-2">
       {(Object.keys(lessons) as Topic[]).map(key =>
         <button key={key} aria-pressed={topic === key} onClick={() => select(key)}
           className="rounded-full border border-border-subtle bg-surface-1 px-3 py-2 text-xs font-semibold aria-pressed:bg-accent aria-pressed:text-accent-ink">
-          {key}
+          {translate(key)}
         </button>)}
     </div>
     <div className="grid items-center gap-5 @2xl:grid-cols-2">
       <div className="space-y-3">
         <Diagram topic={topic} value={value}/>
-        <label className="block font-mono text-xs">{label} · {topic === 'JPEG' ? 'Q'+Math.round(50+value/2) : value}
+        <label className="block font-mono text-xs">{t(label)} · {topic === 'JPEG' ? 'Q'+Math.round(50+value/2) : value}
           <input className="mt-2 block w-full accent-accent" type="range" min="0" max="100" value={value}
             onChange={e => adjust(e.target.valueAsNumber)}/>
         </label>
       </div>
       <div className="space-y-3 text-sm leading-relaxed">
-        <h3 className="text-xl font-bold">{title}</h3>
-        <p>{explanation}</p>
-        <p className="text-ink-secondary">{tip}</p>
+        <h3 className="text-xl font-bold">{t(title)}</h3>
+        <p>{translate(explanation)}</p>
+        <p className="text-ink-secondary">{translate(tip)}</p>
       </div>
     </div>
   </section>;
 }
 
 export function GuideDialog({ ai, close }: {ai: boolean; close: () => void}) {
-  return <Modal label="Visual Guide" close={close}>
+  const { t } = useLanguage();
+  return <Modal label={t('Visual Guide')} close={close}>
     <div className="max-h-[80dvh] overflow-auto p-5" onKeyDown={e => e.stopPropagation()}>
-      <button className="float-right p-2 text-xs font-bold" onClick={close}>Close ×</button>
+      <button className="float-right p-2 text-xs font-bold" onClick={close}>{t('Close ×')}</button>
       <VisualGuide ai={ai}/>
     </div>
   </Modal>;
 }
 
 export function GuideButton({ ai = false }: {ai?: boolean}) {
+  const { t } = useLanguage();
   const [open, show] = useState(false);
   return <>
     <button aria-haspopup="dialog" className="rounded-control border border-border-subtle bg-surface-1 px-3 py-2 text-sm font-semibold hover:bg-surface-2"
-      onClick={() => show(true)}>? Visual Guide</button>
+      onClick={() => show(true)}>? {t('Visual Guide')}</button>
     {open && <GuideDialog ai={ai} close={() => show(false)}/>}
   </>;
 }

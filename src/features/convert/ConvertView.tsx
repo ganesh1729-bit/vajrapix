@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n';
 import { CompressPanel } from './CompressPanel';
 import { DEFAULT_MATTE } from '../../core/sanitizer/presets';
 import { useState } from 'react';
@@ -22,6 +23,7 @@ const sizes = [16, 32, 48, 64, 128, 256].map(size => ({ value: String(size), lab
 
 
 export function ConvertView() {
+  const { label: translate } = useLanguage();
   const [compress, toggle] = useState(false);
   const clear = useWorkspaceStore(s => s.clearProcessedOutput);
   const loading = useWorkspaceStore(s => s.isLoading);
@@ -29,13 +31,14 @@ export function ConvertView() {
     <div className="grid grid-cols-2 gap-2">
       {['Convert', 'Compress'].map((label, i) => <ActionButton disabled={loading} key={label}
         variant={compress === !!i ? 'primary' : 'secondary'} aria-pressed={compress === !!i}
-        onClick={() => { if (compress !== !!i) { clear(); toggle(!!i); } }}>{label}</ActionButton>)}
+        onClick={() => { if (compress !== !!i) { clear(); toggle(!!i); } }}>{translate(label)}</ActionButton>)}
     </div>
     {compress ? <CompressPanel /> : <Conversion />}
   </div>;
 }
 
 function Conversion() {
+  const { t } = useLanguage();
   const original = useWorkspaceStore(s => s.mimeType);
   const dimensions = useWorkspaceStore(s => s.dimensions);
   const [options, setOptions] = useState<ConversionOptions>({
@@ -47,7 +50,7 @@ function Conversion() {
 
   return (
     <PanelCard className="space-y-4">
-      <h1 className="flex items-center gap-2 text-lg font-bold"><ArrowRightLeft size={20} /> Convert</h1>
+      <h1 className="flex items-center gap-2 text-lg font-bold"><ArrowRightLeft size={20} /> {t('Convert')}</h1>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
         {formats.map(({ value, label }) => (
           <ActionButton key={value} variant={options.format === value ? 'primary' : 'secondary'}
@@ -65,13 +68,13 @@ function Conversion() {
       ) : (
         <>
           {options.format !== 'image/png' && (
-            <TactileSlider label="Quality (%)" min={5} max={100} value={Math.round((options.quality ?? 0.92) * 100)}
+            <TactileSlider label={t('Quality (%)')} min={5} max={100} value={Math.round((options.quality ?? 0.92) * 100)}
               onChange={quality => update({ quality: quality / 100 })} />
           )}
           <div className="grid grid-cols-2 gap-4">
             {(['maxWidth', 'maxHeight'] as const).map(key => (
               <TactileInput key={key} type="number" min={1} step={1}
-                label={key === 'maxWidth' ? 'Max width (px)' : 'Max height (px)'}
+                label={key === 'maxWidth' ? t('Max width (px)') : t('Max height (px)')}
                 placeholder={String(key === 'maxWidth' ? dimensions?.width : dimensions?.height)}
                 value={options.resize?.[key] ?? ''}
                 onChange={e => update({ resize: { ...options.resize, [key]: e.target.value ? Number(e.target.value) : undefined } })} />
@@ -91,7 +94,7 @@ function Conversion() {
       </div>
       <div className="flex flex-wrap gap-2">
         <ActionButton variant="primary" disabled={!output} icon={<Download size={16} />}
-          onClick={() => output && downloadBlob(output.blob, filename)}>Download converted image</ActionButton>
+          onClick={() => output && downloadBlob(output.blob, filename)}>{t('Download converted image')}</ActionButton>
         <SharePhoto requireOutput disabled={!output} />
       </div>
     </PanelCard>

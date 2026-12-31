@@ -74,7 +74,7 @@ function verifyCloudflareAssets(): Plugin {
           }
         }
         const serviceWorker = await readFile(join(outDir, 'sw.js'), 'utf8');
-        if (/\burl\s*:\s*['"][^'"]*(?:(?:worker\.min|\.worker-|pdfkit|three-|ort-wasm|onnx|tesseract|c2pa|View-)[^'"]*|\.(?:wasm|mp4|webm))['"]/i.test(serviceWorker)) {
+        if (/\burl\s*:\s*['"][^'"]*(?:(?:locale-|worker\.min|\.worker-|pdfkit|three-|ort-wasm|onnx|tesseract|c2pa|View-)[^'"]*|\.(?:wasm|mp4|webm))['"]/i.test(serviceWorker)) {
           this.error('sw.js must exclude on-demand tools, workers and videos from its precache.');
         }
       },
@@ -131,7 +131,7 @@ export default defineConfig({
         navigateFallback: '/index.html',
         globPatterns: ['index.html', 'registerSW.js', 'manifest.webmanifest', '*.svg', 'pwa-*.png',
           'vj-file-*.png', 'showcase/*.webp', 'assets/*.css', 'assets/*-latin-*.woff2'],
-        globIgnores: ['**/worker.min*.js', '**/*.worker-*.js', '**/*{ort-wasm,onnx,tesseract,c2pa,pdfkit,three-}*'],
+        globIgnores: ['**/locale-*.js', '**/*.{mp4,webm}', '**/worker.min*.js', '**/*.worker-*.js', '**/*{ort-wasm,onnx,tesseract,c2pa,pdfkit,three-}*'],
         runtimeCaching: [{
           urlPattern: ({ sameOrigin, url }) => sameOrigin && /^\/assets\/[\w.-]+-[\w-]{8}\.(js|wasm)$/.test(url.pathname),
           handler: 'CacheFirst',

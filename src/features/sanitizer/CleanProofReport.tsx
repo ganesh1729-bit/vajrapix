@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n';
 import { SharePhoto } from '../../components/common/SharePhoto';
 import { Download } from 'lucide-react';
 import { ActionButton } from '../../components/common/ActionButton';
@@ -18,6 +19,7 @@ export function CleanProofReport({
   downloadName,
   onDownload,
 }: CleanProofReportProps) {
+  const { t } = useLanguage();
   const isClean = proof.isVerifiedClean;
   const saved = result.originalBytes - result.outputBytes;
   return (
@@ -46,7 +48,7 @@ export function CleanProofReport({
       {isClean && (
         <div className="space-y-2">
           <ActionButton variant="primary" className="w-full" icon={<Download size={16} />} onClick={onDownload}>
-            Download Clean Image
+            {t('Download Clean Image')}
           </ActionButton>
           <SharePhoto requireOutput />
           <p className="tabular-mono text-center text-xs text-ink-secondary">{downloadName}</p>

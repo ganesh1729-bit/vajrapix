@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n';
 import { Share2 } from 'lucide-react';
 import { useState } from 'react';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
@@ -33,6 +34,7 @@ export async function sharePhoto(blob: Blob, filename: string) {
 }
 
 export function SharePhoto({ requireOutput = false, disabled = false }) {
+  const { t } = useLanguage();
   const [busy, setBusy] = useState(false);
   const output = useWorkspaceStore(s => s.processedBlob);
   const meta = useWorkspaceStore(s => s.processedMeta);
@@ -60,6 +62,6 @@ export function SharePhoto({ requireOutput = false, disabled = false }) {
   return (
     <ActionButton size="sm" disabled={unavailable} isLoading={busy} onClick={handleShare}
       title={output ? meta?.filename : 'Original file including any embedded metadata'}
-      icon={<Share2 size={15} />}>Share Photo</ActionButton>
+      icon={<Share2 size={15} />}>{t('Share Photo')}</ActionButton>
   );
 }

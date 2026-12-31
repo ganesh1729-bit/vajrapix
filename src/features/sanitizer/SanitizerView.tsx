@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n';
 import { RedactPanel } from './RedactPanel';
 import { Eraser, Loader2 } from 'lucide-react';
 import { useState } from 'react';
@@ -13,6 +14,7 @@ import { ActionButton } from '../../components/common/ActionButton';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 
 export function SanitizerView() {
+  const { label: translate } = useLanguage();
   const report = useWorkspaceStore(s => s.redaction);
   const clear = useWorkspaceStore(s => s.clearProcessedOutput);
   const loading = useWorkspaceStore(s => s.isLoading);
@@ -21,13 +23,14 @@ export function SanitizerView() {
     <div className="grid grid-cols-2 gap-2">
       {['Sanitize','Redact Pixels'].map((label,i) => <ActionButton disabled={loading} key={label}
         variant={editing === !!i ? 'primary' : 'secondary'}
-        onClick={() => { if (editing !== !!i) { clear(); toggle(!!i); } }}>{label}</ActionButton>)}
+        onClick={() => { if (editing !== !!i) { clear(); toggle(!!i); } }}>{translate(label)}</ActionButton>)}
     </div>
     {editing ? <RedactPanel /> : <CleanPanel />}
   </div>;
 }
 
 function CleanPanel() {
+  const { t } = useLanguage();
   const mime = useWorkspaceStore(s => s.inspectResult?.metadata.format === 'png' ? 'image/png' : s.mimeType);
   const [selectedPresetId, setSelectedPresetId] = useState<PresetId | 'custom'>('standard-clean');
   const [options, setOptions] = useState<SanitizeOptions>(
@@ -56,10 +59,10 @@ function CleanPanel() {
           </span>
           <div>
             <h2 className="text-base font-semibold tracking-tight text-ink-primary">
-              Verified Sanitizer
+              {t('Verified Sanitizer')}
             </h2>
             <p className="text-xs text-ink-secondary">
-              Remove embedded metadata. Visible details and hidden pixel messages may remain.
+              {t('Remove embedded metadata. Visible details and hidden pixel messages may remain.')}
             </p>
           </div>
         </div>
@@ -76,8 +79,8 @@ function CleanPanel() {
         </fieldset>
 
         <p role="status" className="flex items-center gap-2 text-sm font-mono">
-          {running ? <><Loader2 className="size-4 animate-spin" /> Verifying…</> :
-            output ? 'Output · ' + formatBytes(output.blob.size) : 'Check export settings'}
+          {running ? <><Loader2 className="size-4 animate-spin" /> {t('Verifying…')}</> :
+            output ? 'Output · ' + formatBytes(output.blob.size) : t('Check export settings')}
         </p>
       </PanelCard>
 

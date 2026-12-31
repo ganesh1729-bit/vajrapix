@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n';
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import type { Box } from '../../core/forensics/anomalyHotspots';
 import { lensDiameter, moveLens } from '../../components/common/loupe';
@@ -34,6 +35,7 @@ function bounds(image: HTMLImageElement) {
 }
 
 export function ForensicLoupe({ controls, ...props }: Props & { controls: RefObject<LensControls | null> }) {
+  const { t } = useLanguage();
   const lens = useRef<HTMLCanvasElement>(null);
   const hud = useRef<HTMLButtonElement>(null);
   const diameterPreference = useWorkspaceStore(s => s.loupeSize);
@@ -103,9 +105,9 @@ export function ForensicLoupe({ controls, ...props }: Props & { controls: RefObj
       ctx!.strokeStyle = '#fff';
       ctx!.lineWidth = 1;
       ctx!.strokeRect(mid - power / 2, mid - power / 2, power, power);
-      const label = image === photo.current ? 'Original' : 'Layer';
+      const label = image === photo.current ? t('Original') : t('Forensic Layer');
       readout!.disabled = !cursor.locked;
-      readout!.textContent = (cursor.locked ? 'Locked' : 'Live') + ' · ' + label + ' (' + x + ', ' + y +
+      readout!.textContent = (cursor.locked ? t('Locked') : t('Live')) + ' · ' + label + ' (' + x + ', ' + y +
         ')  RGB ' + [r, g, b].join(',') + ' · Y ' + luma;
     }
     const schedule = () => { if (!frame) frame = requestAnimationFrame(paint); };
@@ -154,13 +156,13 @@ export function ForensicLoupe({ controls, ...props }: Props & { controls: RefObj
       controls.current = null;
       redraw.current = () => {};
     };
-  }, [controls, stage, photo, output, preview]);
+  }, [controls, stage, photo, output, preview, t]);
 
   return <>
     <canvas ref={lens} width={136} height={136} aria-hidden="true"
       className="pointer-events-none absolute left-0 top-0 z-10 max-w-none rounded-full bg-surface-canvas shadow-xl ring-2 ring-white/80 outline outline-4 outline-black/45"
       style={{ imageRendering: 'pixelated', willChange: 'transform' }} />
-    <button type="button" ref={hud} title="Unlock loupe (Esc)"
+    <button type="button" ref={hud} title={t('Unlock loupe (Esc)')}
       className="disabled:pointer-events-none enabled:cursor-pointer absolute bottom-2 left-1/2 z-20 w-[min(100%,24rem)] -translate-x-1/2 rounded-full bg-black/85 px-1 py-1 text-center font-mono text-[10px] text-white tabular-nums sm:text-[11px]" />
   </>;
 }

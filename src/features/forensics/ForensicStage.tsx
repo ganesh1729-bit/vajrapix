@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n';
 import { TactileToggle } from '../../components/common/TactileToggle';
 import { useLayoutEffect } from 'react';
 import { create } from 'zustand';
@@ -67,6 +68,7 @@ export function ForensicToolbar({ value, change, hasLayer, hasRegions, peeking }
   value: Settings; change: (patch: Partial<Settings>) => void;
   hasLayer: boolean; hasRegions: boolean; peeking: boolean;
 }) {
+  const { t, label: translate } = useLanguage();
   const original = value.original || peeking;
   const diameter = useWorkspaceStore(s => s.loupeSize);
   const configure = useWorkspaceStore(s => s.configure);
@@ -75,25 +77,25 @@ export function ForensicToolbar({ value, change, hasLayer, hasRegions, peeking }
       {['Forensic Layer', 'Original'].map((label, i) =>
         <button key={label} disabled={!hasLayer} aria-pressed={original === !!i}
           className="rounded-control px-2 py-1 font-semibold aria-pressed:bg-accent aria-pressed:text-accent-ink disabled:opacity-60"
-          onClick={() => change({ original: !!i })}>{label}</button>)}
+          onClick={() => change({ original: !!i })}>{translate(label)}</button>)}
     </div>
-    <label className="flex items-center gap-1">Opacity
+    <label className="flex items-center gap-1">{t('Opacity')}
       <input type="range" min={0} max={100} className="w-20 accent-accent"
         disabled={!hasLayer || original} value={value.opacity}
         onChange={e => change({ opacity: +e.target.value })} />
       <span className="w-8 font-mono">{value.opacity}%</span>
     </label>
-    {hasRegions && <div><TactileToggle label="Regions / Clones" checked={value.overlay}
+    {hasRegions && <div><TactileToggle label={t('Regions / Clones')} checked={value.overlay}
       onChange={overlay => change({ overlay })} /></div>}
     <div className="flex flex-wrap items-center gap-2">
-    <label className="flex items-center gap-1">Loupe
-      <select aria-label="Magnifier Loupe" className="rounded-control bg-surface-2 p-1 font-mono"
+    <label className="flex items-center gap-1">{t('Loupe')}
+      <select aria-label={t('Loupe')} className="rounded-control bg-surface-2 p-1 font-mono"
         value={value.power} onChange={e => change({ power: +e.target.value })}>
-        {[0, 2, 4, 8, 12].map(v => <option key={v} value={v}>{v ? v + '×' : 'Off'}</option>)}
+        {[0, 2, 4, 8, 12].map(v => <option key={v} value={v}>{v ? v + '×' : t('Off')}</option>)}
       </select>
     </label>
-    <label className="flex items-center gap-1">Loupe Size
-      <input type="range" aria-label="Loupe Size" min={minLoupe} max={maxLoupe} value={diameter}
+    <label className="flex items-center gap-1">{t('Loupe Size')}
+      <input type="range" aria-label={t('Loupe Size')} min={minLoupe} max={maxLoupe} value={diameter}
         className="w-20 accent-accent" onChange={e => configure({loupeSize: +e.target.value})} />
       <span className="w-10 font-mono">{diameter}px</span>
     </label>

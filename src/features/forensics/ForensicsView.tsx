@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n';
 import { GuideButton } from '../../components/common/VisualGuide';
 import { useCompareRequest } from '../../components/layout/caseState';
 import { CaseExport } from '../../components/layout/CaseExport';
@@ -23,18 +24,19 @@ import { ForensicPresets, type ForensicPreset } from './ForensicPresets';
 
 
 export function ForensicsView() {
+  const { label: translate } = useLanguage();
   const [tab, toggle] = useState(() => useCompareRequest.getState() ? 4 : 0);
   useEffect(()=>{useCompareRequest.setState(false);},[]);
   const { isLoading, clearProcessedOutput, navigate, previewUrl, revision } = useWorkspaceStore();
   return <div className="space-y-3">
     <div className="flex flex-wrap gap-2 pb-1">
-      {['Filters','Distance Estimator','AI Detection ↗','AI Depth','Compare / A/B Diff'].map((label,i) => <ActionButton key={label} size="sm" className="shrink-0 whitespace-nowrap" disabled={isLoading}
+      {['Filters','Distance Estimator','AI Detection','AI Depth','Compare / A/B Diff'].map((label,i) => <ActionButton key={label} size="sm" className="max-w-full whitespace-normal" disabled={isLoading}
         variant={tab === i ? 'primary' : 'secondary'}
         onClick={() => {
           if (i === 2) {
             navigate('ai');
           } else if (tab !== i) { clearProcessedOutput(); toggle(i); }
-        }}>{label}</ActionButton>)}
+        }}>{translate(label) + (i === 2 ? ' ↗' : '')}</ActionButton>)}
     </div>
     <CaseExport />
     {tab === 4 ? <CompareDiffPanel key={previewUrl}/> : tab === 0 ? <Filters key={previewUrl + ':' + revision} /> : tab === 1 ? <DistancePanel /> : <Depth send={() => toggle(1)} />}
@@ -42,6 +44,7 @@ export function ForensicsView() {
 }
 
 function Filters() {
+  const { t } = useLanguage();
   const [layer, setLayer] = useState<Layer | null>(null);
   const name = useWorkspaceStore((s) => s.name);
   const ensureRawPixels = useWorkspaceStore((s) => s.ensureRawPixels);
@@ -199,7 +202,7 @@ function Filters() {
             </span>
             <div>
               <h2 className="text-base font-semibold tracking-tight text-ink-primary">
-                Forensics Lab
+                {t('Forensics Lab')}
               </h2>
               <p className="text-xs text-ink-secondary">
                 Explore pixel values, frequency patterns and compression artifacts.
@@ -242,7 +245,7 @@ function Filters() {
             icon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
             onClick={handleReset}
           >
-            Reset to Original
+            {t('Reset to Original')}
           </ActionButton>
           <ActionButton
             variant="secondary"
@@ -252,7 +255,7 @@ function Filters() {
             icon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
             onClick={handleExportSnapshot}
           >
-            Export PNG snapshot
+            {t('Export PNG snapshot')}
           </ActionButton>
           <SharePhoto requireOutput disabled={!snapshotBlob} />
         </div>

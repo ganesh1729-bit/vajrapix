@@ -503,7 +503,20 @@ button:active .rocker > span { scale: .93; box-shadow: inset 0 1px 3px #0005; }
   .story { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
   .story:nth-child(even) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
   .story[data-photo-side="right"] .story-photo { order: 2; }
-  .note-arrow { transform: none; width: clamp(44px,5vw,80px); margin-left: -2vw; }
+  .note-arrow { transform: none; width: clamp(44px,5vw,80px); margin-inline-start: -2vw; }
   .story:nth-child(even) .marker-note { flex-direction: row-reverse; justify-content: end; }
-  .story:nth-child(even) .note-arrow { transform: scaleX(-1); margin: 0 -2vw 0 0; }
+  .story:nth-child(even) .note-arrow { transform: scaleX(-1); margin-inline: 0 -2vw; }
+}
+
+/* Allow localized labels to wrap even inside narrow flex and grid tracks. */
+:where(nav, main, header, dialog) { overflow-wrap: anywhere; }
+:where(.story, .home-hero) > * { min-width: 0; }
+:where(:lang(hi), :lang(ar)) :is(.home-hero h1, .marker, .story h3) {
+  line-height: 1.35;
+  letter-spacing: normal;
+}
+.rocker { direction: ltr; }
+[dir=rtl] .mobile-drawer { margin-inline: 0 auto; }
+@media (min-width: 768px) {
+  [dir=rtl] .note-arrow { scale: -1 1; }
 }

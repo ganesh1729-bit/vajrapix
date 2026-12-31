@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n';
 import { ChevronDown, ChevronRight, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { PanelCard } from '../../components/common/PanelCard';
@@ -33,6 +34,7 @@ export function PresetSelector({
   onChangeOptions,
   onToggleScrubFilename,
 }: PresetSelectorProps) {
+  const { t, label: translate } = useLanguage();
   const [customOpen, setCustomOpen] = useState(false);
 
   const updateResize = (patch: Partial<NonNullable<SanitizeOptions['resize']>>) => {
@@ -67,15 +69,15 @@ export function PresetSelector({
               type="button"
               onClick={() => onSelectPreset(preset.id)}
               aria-pressed={active}
-              className={`flex flex-col items-start gap-1 rounded-table border px-4 py-2 text-left cursor-pointer ${
+              className={`flex flex-col items-start gap-1 rounded-table border px-4 py-2 text-start cursor-pointer ${
                 active
                   ? 'border-border-ink bg-accent text-accent-ink tactile-press-sm'
                   : 'border-border-ink bg-surface-1 text-ink-primary hover:bg-surface-2'
               }`}
             >
               <div className="flex w-full flex-wrap items-center justify-between gap-2">
-                <span className="text-sm font-semibold">{preset.name}
-                  {id === 'standard-clean' && <span className="ml-2 inline-block rounded-control bg-surface-1 px-2 py-1 text-xs text-accent">Recommended</span>}
+                <span className="text-sm font-semibold">{translate(preset.name)}
+                  {id === 'standard-clean' && <span className="ml-2 inline-block rounded-control bg-surface-1 px-2 py-1 text-xs text-accent">{t('Recommended')}</span>}
                 </span>
                 <span
                   className={`tabular-mono rounded-control border px-2 py-0.5 text-[10px] font-semibold ${
@@ -99,11 +101,11 @@ export function PresetSelector({
           type="button"
           onClick={() => setCustomOpen((v) => !v)}
           aria-expanded={customOpen}
-          className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left cursor-pointer hover:bg-surface-2/60 rounded-panel"
+          className="flex w-full items-center justify-between gap-2 px-4 py-3 text-start cursor-pointer hover:bg-surface-2/60 rounded-panel"
         >
           <span className="inline-flex items-center gap-2 text-xs font-semibold text-ink-primary">
             <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-            Custom Export Controls
+            {t('Custom Export Controls')}
           </span>
           {customOpen ? (
             <ChevronDown className="h-4 w-4 text-ink-primary" aria-hidden="true" />
@@ -116,7 +118,7 @@ export function PresetSelector({
           <div className="flex flex-col gap-4 border-t border-border-ink p-4">
             <TactileSelect
               id="sanitizer-format"
-              label="Output Format"
+              label={t('Output format')}
               value={options.format}
               options={FORMAT_OPTIONS}
               onChange={(e) =>
@@ -131,7 +133,7 @@ export function PresetSelector({
             {options.format !== 'image/png' && (
               <TactileSlider
                 id="sanitizer-quality"
-                label="Quality"
+                label={t('Quality (%)')}
                 min={10}
                 max={100}
                 step={1}
@@ -146,12 +148,12 @@ export function PresetSelector({
             <div className="grid grid-cols-2 gap-2">
               <TactileInput
                 id="sanitizer-max-w"
-                label="Max Width (px)"
+                label={t('Max width (px)')}
                 type="number"
                 min={1}
                 max={16000}
                 mono
-                placeholder="Original"
+                placeholder={t('Original')}
                 value={options.resize?.maxWidth ?? ''}
                 onChange={(e) =>
                   updateResize({
@@ -161,12 +163,12 @@ export function PresetSelector({
               />
               <TactileInput
                 id="sanitizer-max-h"
-                label="Max Height (px)"
+                label={t('Max height (px)')}
                 type="number"
                 min={1}
                 max={16000}
                 mono
-                placeholder="Original"
+                placeholder={t('Original')}
                 value={options.resize?.maxHeight ?? ''}
                 onChange={(e) =>
                   updateResize({
@@ -179,7 +181,7 @@ export function PresetSelector({
             <TactileToggle
               checked={options.resize?.maintainAspectRatio !== false}
               onChange={(checked) => updateResize({ maintainAspectRatio: checked })}
-              label="Lock aspect ratio"
+              label={t('Lock aspect ratio')}
               description="Prevents stretching while capping dimensions."
             />
 
@@ -216,7 +218,7 @@ export function PresetSelector({
         <TactileCheckbox
           checked={scrubFilename}
           onChange={onToggleScrubFilename}
-          label="Scrub filename on download"
+          label={t('Scrub filename on download')}
         />
         <p className="mt-1 pl-7 text-[11px] text-ink-secondary">
           Saves as <span className="tabular-mono">clean-image-&lt;id&gt;</span> to avoid

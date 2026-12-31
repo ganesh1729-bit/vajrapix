@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n';
 import { usePiiReview } from './PiiReview';
 import { useState } from 'react';
 import { DrawingSurface, type Point } from '../../components/common/DrawingSurface';
@@ -23,6 +24,7 @@ function mask(s: RedactionStroke, i: number) {
 }
 
 export function RedactPanel() {
+  const { t } = useLanguage();
   const { dimensions, originalBuffer, isLoading, setLoading, setError, loadImageBuffer,
     setActiveTab, redaction, previewUrl } = useWorkspaceStore();
   const [tool, choose] = useState<RedactionTool>('blackout-rect');
@@ -74,7 +76,7 @@ export function RedactPanel() {
     }
   }
   return <PanelCard className="space-y-3 text-sm">
-    <h2 className="font-bold">Redact Pixels</h2>
+    <h2 className="font-bold">{t('Redact Pixels')}</h2>
     {review.card}
     <p>Draw on the main preview. Amber marks show where blocks will be pixelated. Use blackout for sensitive details.</p>
     <div className="grid grid-cols-2 gap-2">{tools.map(([id,label]) =>
@@ -97,11 +99,11 @@ export function RedactPanel() {
     </div>
     <p className="text-xs text-ink-secondary">Applying replaces this working copy permanently. Your original file stays on disk.</p>
     <ActionButton variant="primary" disabled={isLoading || !strokes.length} onClick={() => apply(false)}>
-      {strokes.some(s => 'blockSize' in s) ? 'Apply Pixelation and Masks' : 'Apply Irreversible Redaction'}</ActionButton>
+      {strokes.some(s => 'blockSize' in s) ? t('Apply Pixelation and Masks') : t('Apply Irreversible Redaction')}</ActionButton>
     {redaction && <div className="terminal" role="status">
       [BAKED] {redaction.appliedCount} strokes · {redaction.redactedPixels} pixels · {redaction.coveragePercent.toFixed(2)}%
       {!redaction.irreversible && <p>Pixelation retains coarse details. Use blackout for sensitive information.</p>}
-      {previewUrl && <a className="block text-signal underline" download="redacted.png" href={previewUrl}>Download redacted PNG</a>}
+      {previewUrl && <a className="block text-signal underline" download="redacted.png" href={previewUrl}>{t('Download redacted PNG')}</a>}
     </div>}
     <ActionButton disabled={isLoading || !!strokes.length} onClick={() => apply(true)}>Sanitize &amp; Send to Vault →</ActionButton>
   </PanelCard>;

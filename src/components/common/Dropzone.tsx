@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n';
 import { Upload } from 'lucide-react';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
@@ -20,6 +21,7 @@ interface DropzoneProps {
  * Keeps drag overlay active even when an image is already loaded.
  */
 export function GlobalDropOverlay() {
+  const { t } = useLanguage();
   const loadImageFile = useWorkspaceStore((s) => s.loadImageFile);
   const showToast = useWorkspaceStore((s) => s.showToast);
   const setError = useWorkspaceStore((s) => s.setError);
@@ -62,7 +64,7 @@ export function GlobalDropOverlay() {
       const file = e.dataTransfer?.files?.[0];
       if (!file) return;
       if (!acceptsFile(file)) {
-        setError('Unsupported file type. Drop a PNG, JPEG, WebP, GIF, BMP image, or .vj vault.');
+        setError(t('Unsupported file type. Choose a PNG, JPEG, WebP, GIF, BMP image, or .vj vault.'));
         return;
       }
       void loadImageFile(file);
@@ -91,7 +93,7 @@ export function GlobalDropOverlay() {
           const file = new File([blob], `pasted_screenshot.${ext}`, {
             type: blob.type,
           });
-          showToast('Image pasted from clipboard', 'info');
+          showToast(t('Image pasted from clipboard'), 'info');
           void loadImageFile(file);
           return;
         }
@@ -111,9 +113,9 @@ export function GlobalDropOverlay() {
       window.removeEventListener('drop', onDrop);
       window.removeEventListener('paste', onPaste);
     };
-  }, [loadImageFile, showToast, setError, setBatch]);
+  }, [loadImageFile, showToast, setError, setBatch, t]);
 
-  if (batch.length) return <Suspense fallback={<p role="status">Opening batch…</p>}><BatchDialog key={batchId} files={batch} close={() => setBatch([])} /></Suspense>;
+  if (batch.length) return <Suspense fallback={<p role="status">{t('Opening batch…')}</p>}><BatchDialog key={batchId} files={batch} close={() => setBatch([])} /></Suspense>;
   if (!isDragging) return null;
 
   return (
@@ -127,10 +129,10 @@ export function GlobalDropOverlay() {
         </span>
         <div className="space-y-1">
           <p className="text-lg font-semibold tracking-tight text-ink-primary">
-            Drop images to process locally
+            {t('Drop images to process locally')}
           </p>
           <p className="tabular-mono text-xs text-ink-secondary">
-            0 B uploaded · Processed in browser memory only
+            {t('0 B uploaded · Processed in browser memory only')}
           </p>
         </div>
       </div>
@@ -142,6 +144,7 @@ export function GlobalDropOverlay() {
  * Reusable click-to-browse trigger for the homepage and tools.
  */
 export function Dropzone({ className = '', children, triggerRef }: DropzoneProps) {
+  const { t } = useLanguage();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const loadImageFile = useWorkspaceStore((s) => s.loadImageFile);
   const setError = useWorkspaceStore((s) => s.setError);
@@ -153,7 +156,7 @@ export function Dropzone({ className = '', children, triggerRef }: DropzoneProps
     if (files.length > 1) return useWorkspaceStore.getState().setBatch(files);
     if (!file) return;
     if (!acceptsFile(file)) {
-      setError('Unsupported file type. Select a PNG, JPEG, WebP, GIF, BMP image, or .vj vault.');
+      setError(t('Unsupported file type. Choose a PNG, JPEG, WebP, GIF, BMP image, or .vj vault.'));
       return;
     }
     void loadImageFile(file);
@@ -166,10 +169,10 @@ export function Dropzone({ className = '', children, triggerRef }: DropzoneProps
         onChange={handleChange} />
       <button ref={triggerRef} type="button" onClick={() => inputRef.current?.click()}
         className={`min-h-10 items-center justify-center rounded-control border border-border-ink px-4 py-2 text-sm font-semibold ${className}`}>
-        {children ?? 'Choose image'}
+        {children === 'Change Image' ? t('Change Image') : children ?? t('Choose image')}
       </button>
       {children !== 'Change Image' && <button type="button" className="min-h-10 rounded-control border border-border-subtle bg-surface-2 px-2 text-xs font-semibold sm:px-3 sm:text-sm"
-        title="Select two or more images for a local ZIP" onClick={() => inputRef.current?.click()}>+ Add more images</button>}
+        title={t('Select two or more images for a local ZIP')} onClick={() => inputRef.current?.click()}>{t('+ Add more images')}</button>}
     </>
   );
 }

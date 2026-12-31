@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n';
 import { Dropzone } from './Dropzone';
 import { SharePhoto } from './SharePhoto';
 import {
@@ -31,6 +32,7 @@ export const ViewportToolbar = memo(function ViewportToolbar({
   picker, peek, peeking, canCompare, showSplit, toggleSplit, compareSplit, setCompareSplit,
   zoom, setZoom, resetPan, fitToStage,
 }: ToolbarProps) {
+  const { t } = useLanguage();
   const zoomPercent = Number((zoom * 100).toFixed(1));
 
   return (
@@ -51,10 +53,10 @@ export const ViewportToolbar = memo(function ViewportToolbar({
               }`}
             >
               <Columns2 className="h-3 w-3" aria-hidden="true" />
-              Split
+              {t('Split')}
             </button>
             <input
-                type="range"
+                dir="ltr" type="range"
                 min={0}
                 max={100}
                 value={compareSplit}
@@ -75,7 +77,7 @@ export const ViewportToolbar = memo(function ViewportToolbar({
           <button
             type="button"
             onClick={() => setZoom((z) => Math.max(Math.min(z, 0.005), z / 1.25))}
-            aria-label="Zoom out"
+            aria-label={t('Zoom out')}
             className="inline-flex h-9 w-9 items-center justify-center rounded-control border border-border-ink bg-surface-1 text-ink-primary tactile-press-sm cursor-pointer"
           >
             <Minus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -86,7 +88,7 @@ export const ViewportToolbar = memo(function ViewportToolbar({
           <button
             type="button"
             onClick={() => setZoom((z) => Math.min(MAX_ZOOM, z * 1.25))}
-            aria-label="Zoom in"
+            aria-label={t('Zoom in')}
             className="inline-flex h-9 w-9 items-center justify-center rounded-control border border-border-ink bg-surface-1 text-ink-primary tactile-press-sm cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />

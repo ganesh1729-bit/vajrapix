@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n';
 import { CaseExport } from '../../components/layout/CaseExport';
 import { lazy, useEffect, useState } from 'react';
 import { useAiStore } from '../../store/useAiStore';
@@ -18,6 +19,7 @@ const EvidenceGraph = lazy(() => import('./EvidenceGraph').then(m => ({ default:
 const AiDetection = lazy(() => import('./AiDetection').then(m => ({ default: m.AiDetection })));
 
 export function InspectorView() {
+  const { t } = useLanguage();
   const original = useWorkspaceStore(s => s.inspectResult);
   const ai = useAiStore(s => s.aiDetectionResult);
   const page = useWorkspaceStore(s => s.page);
@@ -69,7 +71,7 @@ export function InspectorView() {
           className={'min-h-11 min-w-0 cursor-pointer rounded-full border px-1 text-[11px] font-semibold sm:text-sm ' +
             (mode === label ? 'border-border-ink bg-accent text-accent-ink' : label === 'AI Detection' ?
               'border-accent bg-accent-soft font-bold text-ink-primary' : 'border-border-subtle bg-surface-1 hover:bg-surface-2')}>
-          {label === 'AI Detection' && <span aria-hidden="true" className="mr-1 hidden sm:inline">✦</span>}{label}
+          {label === 'AI Detection' && <span aria-hidden="true" className="mr-1 hidden sm:inline">✦</span>}{t(label)}
         </button>)}
       </div>
       <CaseExport />
@@ -77,7 +79,7 @@ export function InspectorView() {
       <RiskSummaryCard report={report} onStripClick={() => setActiveTab('sanitizer')} />
       {report.metadata.thumbnail && <LeakedThumbnailBox thumbnail={report.metadata.thumbnail} ratio={report.stats && report.stats.width / report.stats.height} />}
       {optics.length > 0 && <section className="terminal space-y-2">
-        <h2 className="font-bold text-signal">Optical metadata</h2>
+        <h2 className="font-bold text-signal">{t('Optical metadata')}</h2>
         <dl className="grid grid-cols-2 gap-2">
           {optics.map(([label,value]) => <div key={label}><dt>{label}</dt>
             <dd className="break-words text-value">{value}</dd></div>)}
@@ -87,11 +89,11 @@ export function InspectorView() {
       <BinaryChunksPanel report={report} />
       <MetadataTable metadata={report.metadata} source={source} />
       <div className="flex flex-wrap items-center gap-2">
-        <ActionButton icon={<Download size={16} />} onClick={exportReport}>Export JSON report</ActionButton>
+        <ActionButton icon={<Download size={16} />} onClick={exportReport}>{t('Export JSON report')}</ActionButton>
         <ActionButton onClick={async () => {
           const ok = await copyTextToClipboard(buildForensicReportJson(report));
           toast(ok ? 'Copied forensic report' : 'Clipboard unavailable. Download the report instead.', ok ? 'success' : 'danger');
-        }}>Copy JSON</ActionButton>
+        }}>{t('Copy JSON')}</ActionButton>
         <p className="text-xs text-ink-secondary">The report includes the filename and sensitive metadata.</p>
       </div>
       </>}

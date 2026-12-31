@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n';
 import type { InspectResult, PixelStats } from '../../types/metadata';
 
 const fills = ['bg-signal', 'bg-caution', 'bg-leak', 'bg-blue-signal', 'bg-value', 'bg-accent', 'bg-ink-muted'];
@@ -24,10 +25,11 @@ function Histogram({ stats }: { stats: PixelStats }) {
 }
 
 export function BinaryChunksPanel({ report }: { report: InspectResult }) {
+  const { t } = useLanguage();
   const { evidence: { anatomy, jpeg }, metadata, stats } = report;
   return (
     <section className="terminal space-y-2">
-      <h2 className="font-semibold text-signal">COMPRESSION &amp; BINARY ANATOMY</h2>
+      <h2 className="font-semibold text-signal">{t('COMPRESSION & BINARY ANATOMY')}</h2>
       {jpeg?.bpp && <p>{jpeg.bpp.toFixed(2)} bits/pixel · {jpeg.compressionRatio?.toFixed(1)}:1 vs uncompressed</p>}
       <div className="flex h-4" aria-hidden="true">
         {anatomy.map(({label, bytes}, i) =>

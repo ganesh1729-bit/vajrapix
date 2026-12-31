@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n';
 import { SharePhoto } from '../../components/common/SharePhoto';
 import { useEffect, useRef, useState } from 'react';
 import { ActionButton } from '../../components/common/ActionButton';
@@ -12,6 +13,7 @@ const ENVELOPE_BYTES = 1 + 16 + 12 + 16;
 const store = useWorkspaceStore.getState;
 
 export function InvisibleLsbTab() {
+  const { t } = useLanguage();
   const [decode, setDecode] = useState(false);
   const [message, setMessage] = useState('');
   const [password, setPassword] = useState('');
@@ -126,21 +128,21 @@ export function InvisibleLsbTab() {
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-2 gap-2">
         <ActionButton disabled={busy} variant={!decode ? 'primary' : 'secondary'} aria-pressed={!decode}
-          onClick={() => switchMode(false)}>Encode</ActionButton>
+          onClick={() => switchMode(false)}>{t('Encode')}</ActionButton>
         <ActionButton disabled={busy} variant={decode ? 'primary' : 'secondary'} aria-pressed={decode}
-          onClick={() => switchMode(true)}>Decode</ActionButton>
+          onClick={() => switchMode(true)}>{t('Decode')}</ActionButton>
       </div>
       {decode ? (
         <>
           <p className="text-sm">Scan {output ? 'the newly embedded PNG' : 'the original image'} at both bit depths.</p>
           {output && <ActionButton disabled={busy} onClick={discard}>Use original instead</ActionButton>}
           {result?.requiresPassphrase && (
-            <TactileInput id="wm-unlock" label="Passphrase required" type="password" autoComplete="off"
+            <TactileInput id="wm-unlock" label={t('Passphrase required')} type="password" autoComplete="off"
               value={password} disabled={busy} onChange={e => setPassword(e.target.value)} />
           )}
           <ActionButton variant="primary" isLoading={busy} onClick={run}
             disabled={!!result?.requiresPassphrase && !password}>
-            {result?.requiresPassphrase ? 'Unlock message' : 'Scan for watermark'}
+            {result?.requiresPassphrase ? t('Unlock message') : t('Scan for watermark')}
           </ActionButton>
           {result && (
             <div className="terminal" role="status">
@@ -158,17 +160,17 @@ export function InvisibleLsbTab() {
           {result?.message !== undefined && <ActionButton onClick={async () => {
             const copied = await copyTextToClipboard(result.message!);
             if (current()) store().showToast(copied ? 'Message copied' : 'Clipboard unavailable', copied ? 'success' : 'danger');
-          }}>Copy message</ActionButton>}
+          }}>{t('Copy message')}</ActionButton>}
         </>
       ) : (
         <>
           <label className="grid gap-2 text-sm">
-            Hidden message
+            {t('Hidden message')}
             <textarea className="min-h-24 rounded-control border border-border-ink p-2"
               value={message} disabled={busy} spellCheck={false}
               onChange={e => { discard(); setMessage(e.target.value); }} />
           </label>
-          <TactileInput id="wm-password" label="Optional AES-256-GCM passphrase" type="password"
+          <TactileInput id="wm-password" label={t('Optional AES-256-GCM passphrase')} type="password"
             autoComplete="new-password" value={password} disabled={busy}
             onChange={e => { discard(); setPassword(e.target.value); }} />
           <div className="grid grid-cols-2 gap-2">
@@ -192,9 +194,9 @@ export function InvisibleLsbTab() {
               tooLarge && <p>Shorten the message or use a larger image.</p>}
             {output && <p>[VERIFIED] Exported PNG decoded successfully.</p>}
           </div>
-          <p className="text-sm text-ink-secondary">Keep the lossless PNG. JPEG, resizing and WhatsApp photo compression can destroy the message.</p>
+          <p className="text-sm text-ink-secondary">{t('Keep the lossless PNG. JPEG, resizing and WhatsApp photo compression can destroy the message.')}</p>
           <ActionButton variant="primary" isLoading={busy} disabled={!message || capacity === undefined || tooLarge}
-            onClick={run}>Embed &amp; Download PNG</ActionButton>
+            onClick={run}>{t('Embed & Download PNG')}</ActionButton>
           {output && <SharePhoto requireOutput />}
         </>
       )}

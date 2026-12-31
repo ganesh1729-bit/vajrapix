@@ -154,4 +154,12 @@ export default defineConfig({
     assetsInlineLimit: 0,
     target: 'es2022',
   },
+  clearScreen: false,
+  server: {
+    port: 5173,
+    strictPort: true,
+    watch: {
+      ignored: ["**/src-tauri/**"],
+    },
+  },
 });

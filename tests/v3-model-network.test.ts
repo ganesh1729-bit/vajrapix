@@ -94,10 +94,18 @@ it('permits browser-followed signed HF redirects under the worker CSP', async ()
   vi.stubGlobal('fetch', fetch);
   for (const host of ['cdn-lfs-us-1.hf.co', 'cas-bridge.xethub.hf.co']) {
     const signed = 'https://' + host + '/file?signature=example';
-    fetch.mockResolvedValueOnce({ url: signed });
-    expect((await modelFetch(url)).url).toBe(signed);
+    fetch.mockResolvedValueOnce(Object.defineProperty(new Response(new Uint8Array([8, 1]), {
+      headers: { 'Content-Length': '2' },
+    }), 'url', { value: signed }));
+    expect((await (await modelFetch(url)).arrayBuffer()).byteLength).toBe(2);
     expect(fetch).toHaveBeenLastCalledWith(url, expect.objectContaining({
       redirect: 'follow', credentials: 'omit', referrerPolicy: 'no-referrer',
     }));
   }
 });
+
+it.each([[206, '2', 'ab'], [200, '4', 'ab'], [200, '0', ''], [200, '6', '<html>']] as const)(
+  'rejects invalid ONNX downloads (%i, length %s, body %s)', async (status, length, body) => {
+    vi.stubGlobal('fetch', async () => new Response(body, { status, headers: { 'content-length': length } }));
+    await expect(modelFetch(prefix + 'onnx/model.onnx').then(r => r.arrayBuffer())).rejects.toThrow(/ONNX/);
+  });

@@ -5,6 +5,8 @@ import type {
   AiBackend, AiModelPreferences, AiTaskId, ModelCacheEntry, ModelDownloadProgress, ModelPreset,
 } from '../../types/v3';
 import { resolveActiveModel, validateCustomModelId } from './modelRegistry';
+import { modelFetch } from './modelNetwork';
+export { modelFetch, workerPolicy } from './modelNetwork';
 
 export type ImageInput = ArrayBuffer | RawPixelBuffer;
 export type Progress = (event: ModelDownloadProgress) => void;
@@ -13,47 +15,14 @@ export interface ModelOptions {
   backend?: AiBackend;
 }
 
-export const workerPolicy = "script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net/npm/; worker-src 'self' blob:; connect-src 'self' https://huggingface.co https://cdn-lfs.huggingface.co https://*.hf.co https://cdn.jsdelivr.net/npm/";
-
-function isOrtRuntime(url: URL) {
-  return url.origin === 'https://cdn.jsdelivr.net' && !url.search
-    && /^\/npm\/onnxruntime-web@[\w.-]+\/dist\/ort-wasm-[\w.-]+\.(?:mjs|wasm)$/.test(url.pathname);
+export function wasmThreads(device: { userAgent?: string; deviceMemory?: number; hardwareConcurrency?: number }, isolated: boolean) {
+  if (!isolated || (device.deviceMemory ?? Infinity) <= 4) return 1;
+  const mobile = /Android|Mobile|iPhone|iPad|iPod/i.test(device.userAgent ?? '');
+  return Math.max(1, Math.min(mobile ? 2 : 4, Math.ceil((device.hardwareConcurrency ?? 2) / 2)));
 }
 
-function trusted(url: URL) {
-  return url.protocol === 'https:' && !url.port && (url.hostname === 'huggingface.co'
-    || url.hostname === 'cdn-lfs.huggingface.co' || url.hostname.endsWith('.hf.co') || isOrtRuntime(url));
-}
-
-// Worker scripts have their own CSP. Only allow automatic redirects when the
-// host serves that policy. Manual cross-origin redirects hide Location.
-let policyCheck: Promise<boolean> | undefined;
-function redirectsProtected() {
-  if (!globalThis.location) return false;
-  return policyCheck ??= fetch(location.href, {
-    method: 'HEAD', redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer',
-  }).then(r => r.ok && r.headers.get('Content-Security-Policy') === workerPolicy, () => false);
-}
-
-export async function modelFetch(input: RequestInfo | URL, init?: RequestInit) {
-  const request = new Request(input, init);
-  const url = new URL(request.url);
-  if (!trusted(url)
-    || !['GET', 'HEAD'].includes(request.method) || request.body || init?.body != null
-    || (input instanceof Request && (input.body || !['GET', 'HEAD'].includes(input.method)))) {
-    throw new Error('Blocked unsafe model request.');
-  }
-  const headers = new Headers();
-  const range = request.headers.get('Range');
-  if (range && /^bytes=\d+-\d*$/.test(range)) headers.set('Range', range);
-  const response = await fetch(request.url, {
-    method: request.method, headers, signal: request.signal, cache: request.cache,
-    credentials: 'omit', referrerPolicy: 'no-referrer',
-    redirect: !isOrtRuntime(url) && await redirectsProtected() ? 'follow' : 'error',
-  });
-  if (response.url && !trusted(new URL(response.url))) throw new Error('Blocked model redirect.');
-  return response;
-}
+const wasm = env.backends?.onnx?.wasm;
+if (wasm) wasm.numThreads = wasmThreads(globalThis.navigator ?? {}, globalThis.crossOriginIsolated);
 
 env.allowLocalModels = false;
 env.useBrowserCache = true;
@@ -64,11 +33,18 @@ env.fetch = modelFetch;
 
 export async function getCapabilities() {
   try {
-    type Gpu = { requestAdapter(): Promise<{ features: { has(key: string): boolean } } | null> };
+    type Adapter = {
+      features: { has(key: string): boolean };
+      limits: { maxBufferSize: number; maxStorageBufferBindingSize: number };
+    };
+    type Gpu = { requestAdapter(): Promise<Adapter | null> };
     const navigator = globalThis.navigator as Navigator & { gpu?: Gpu };
     const adapter = await navigator?.gpu?.requestAdapter();
     const shaderF16 = adapter?.features.has('shader-f16') ?? false;
-    return { webgpu: !!adapter, shaderF16, backend: shaderF16 ? 'webgpu' as const : 'wasm' as const };
+    const limits = adapter?.limits;
+    const usable = limits && limits.maxStorageBufferBindingSize >= 128 * 1024 ** 2
+      && limits.maxBufferSize >= 256 * 1024 ** 2;
+    return { webgpu: !!adapter, shaderF16, backend: usable && shaderF16 ? 'webgpu' as const : 'wasm' as const };
   } catch {
     return { webgpu: false, shaderF16: false, backend: 'wasm' as const };
   }
@@ -88,8 +64,9 @@ export async function resolveModel(task: AiTaskId, options: ModelOptions = {}) {
   if (!/^(auto|fp32|fp16|q8|int8|uint8|q4|bnb4|q4f16|q2|q2f16|q1|q1f16)$/.test(model.dtype)) {
     throw new Error('Unsupported model precision.');
   }
+  if (backend === 'wasm' && custom && /fp?16$/.test(model.dtype)) model.dtype = 'fp32';
   if (backend === 'webgpu' && wasmFallbacks.has(task + ':' + model.modelId)) {
-    return { model: resolveActiveModel(task, prefs?.selectedPresetIds[task], custom, 'wasm'), backend: 'wasm' as const };
+    return resolveModel(task, { ...options, backend: 'wasm' });
   }
   return { model, backend };
 }
@@ -122,51 +99,93 @@ async function load(model: ModelPreset, backend: AiBackend, emit?: Progress) {
   });
 }
 
-const active = new Map<string, ReturnType<typeof load>>();
-
+// ai.worker serializes loads, runs and cache operations. Keep only one resident model.
+let active: { key: string; pipe: Awaited<ReturnType<typeof load>> } | undefined;
 const tasks = { 'ai-detect': 'image-classification', depth: 'depth-estimation', 'pii-vision': 'object-detection' } as const;
 type Pipe<T extends keyof typeof tasks> = Awaited<ReturnType<typeof pipeline<typeof tasks[T]>>>;
 
-export async function getPipeline<T extends keyof typeof tasks>(task: T, options: ModelOptions, emit?: Progress):
-Promise<{ pipe: Pipe<T>; modelId: string; backend: AiBackend }> {
-  const { model, backend } = await resolveModel(task, options);
-  if (model.pipelineTask !== tasks[task]) throw new Error('Incompatible model task.');
-  const { modelId, dtype } = model;
-  const key = [task, modelId, dtype, backend].join(':');
-  emit?.({ task, modelId, status: 'loading', progress: 0, totalBytes: model.approxSizeMb * 1e6 || undefined });
-  let pending = active.get(key);
-  if (!pending) {
-    pending = load(model, backend, emit);
-    active.set(key, pending);
+async function release(task?: AiTaskId) {
+  if (!active || (task && !active.key.startsWith(task + ':'))) return;
+  const { pipe } = active;
+  active = undefined;
+  await pipe.dispose();
+}
+
+const corrupt = /protobuf|pars(?:e|ing)|deserializ|invalid wire|invalid model|unexpected end|truncated/i;
+
+async function loadChecked(model: ModelPreset, backend: AiBackend, emit?: Progress) {
+  try {
+    return await load(model, backend, emit);
+  } catch (error) {
+    if (!corrupt.test(String(error)) || !globalThis.caches) throw error;
+    const cache = await caches.open(env.cacheKey);
+    const prefix = repoPrefix(model.modelId) + 'main/';
+    // Preserve other working precisions, particularly an offline CPU fallback.
+    const file = model.dtype === 'fp32' ? 'model.onnx' : model.dtype === 'q8' ? 'model_quantized.onnx'
+      : 'model_' + model.dtype + '.onnx';
+    const purge = async () => {
+      const keys = (await cache.keys()).filter(k => k.url.startsWith(prefix) &&
+        (model.id.startsWith('custom:') ? /\.onnx/.test(k.url) : k.url.startsWith(prefix + 'onnx/' + file)));
+      for (const key of keys) {
+        if (!await cache.delete(key)) throw new Error('Could not remove corrupted model.');
+      }
+      return keys.length;
+    };
+    if (!await purge()) throw error;
+    try {
+      return await load(model, backend, emit);
+    } catch (retry) {
+      if (corrupt.test(String(retry))) await purge();
+      throw retry;
+    }
+  }
+}
+
+function reason(error: unknown) {
+  return (error instanceof Error ? error.message : String(error))
+    .replace(/https?:\/\/\S+/g, '[URL]').replace(/\s+/g, ' ').slice(0, 140);
+}
+
+export async function withPipeline<T extends keyof typeof tasks, R>(
+  task: T, options: ModelOptions, emit: Progress | undefined,
+  run: (context: { pipe: Pipe<T>; modelId: string; backend: AiBackend }) => Promise<R>,
+): Promise<R> {
+  const selected = await resolveModel(task, options);
+  const { modelId } = selected.model;
+  async function attempt({ model, backend }: typeof selected) {
+    if (model.pipelineTask !== tasks[task]) throw new Error('Incompatible model task.');
+    const key = [task, modelId, model.dtype, backend].join(':');
+    emit?.({ task, modelId, status: 'loading', progress: 0, totalBytes: model.approxSizeMb * 1e6 || undefined });
+    if (active?.key !== key) {
+      await release();
+      active = { key, pipe: await loadChecked(model, backend, emit) };
+    }
+    emit?.({ task, modelId, status: 'ready', progress: 100 });
+    return run({ pipe: active.pipe as Pipe<T>, modelId, backend });
   }
   try {
-    const pipe = await pending;
-    emit?.({ task, modelId, status: 'ready', progress: 100 });
-    return { pipe: pipe as Pipe<T>, modelId, backend };
+    return await attempt(selected);
   } catch (error) {
-    if (active.get(key) === pending) active.delete(key);
-    if (backend === 'webgpu' && /gpu|shader|adapter|device|execution provider|out of memory|backend|f16/i.test(String(error))) {
-      // Re-resolve dtype as well as device. A WASM failure cannot recurse.
-      const fallback = await getPipeline(task, { ...options, backend: 'wasm' }, emit);
-      wasmFallbacks.add(task + ':' + modelId);
-      return fallback;
+    await release().catch(() => undefined);
+    if (selected.backend === 'wasm') throw new Error('WASM · ' + reason(error));
+    wasmFallbacks.add(task + ':' + modelId);
+    try {
+      return await attempt(await resolveModel(task, { ...options, backend: 'wasm' }));
+    } catch (retry) {
+      await release().catch(() => undefined);
+      throw new Error('WebGPU → WASM · ' + reason(error) + ' → ' + reason(retry));
     }
-    emit?.({ task, modelId, status: 'error', progress: 0, message: 'Check model compatibility and connectivity.' });
-    throw error;
   }
 }
 
-export async function disposePipeline(task?: AiTaskId) {
-  for (const key of wasmFallbacks) if (!task || key.startsWith(task + ':')) wasmFallbacks.delete(key);
-  await Promise.all([...active].map(async ([key, pending]) => {
-    if (task && !key.startsWith(task + ':')) return;
-    active.delete(key);
-    const pipe = await pending.catch(() => null);
-    await pipe?.dispose();
-  }));
+export function getPipeline(task: 'pii-vision', options: ModelOptions, emit?: Progress) {
+  return withPipeline(task, options, emit, async context => context);
 }
 
-export const disposeAllPipelines = () => disposePipeline();
+export async function disposeAllPipelines() {
+  wasmFallbacks.clear();
+  await release();
+}
 
 // Tesseract v7 stores language files in idb-keyval under cachePath/language.traineddata.
 export const ocrCachePath = 'vajrapix-v3';
@@ -202,7 +221,7 @@ export async function getCacheStatus(task: AiTaskId, options: ModelOptions = {})
 
 export async function clearModelCache(task: AiTaskId, options: ModelOptions = {}) {
   const { model } = await resolveModel(task, options);
-  await disposePipeline(task);
+  await release(task);
   if (model.pipelineTask === 'ocr') return (await import('idb-keyval')).del(englishKey);
   // Never discover files remotely to delete them. Include partial downloads
   // and both GPU and CPU precisions, without touching similarly named repos.

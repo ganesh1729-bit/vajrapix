@@ -58,10 +58,11 @@ interface State {
   piiScanResult?: PiiScanResult;
   busy?: Job | 'maintenance';
   error?: string;
+  retry?: { job: Job; task: AiTaskId; scan?: { vision: boolean; ocr: boolean } };
   storageError?: string;
   choose: (model: ModelPreset) => void;
   refresh: () => Promise<void>;
-  run: (job: Job, scan?: { vision: boolean; ocr: boolean }) => Promise<void>;
+  run: (job: Job, scan?: { vision: boolean; ocr: boolean }, clear?: AiTaskId) => Promise<void>;
   cancel: () => void;
   disposeAll: () => Promise<void>;
   clearModelCache: (model?: ModelPreset) => Promise<void>;
@@ -74,7 +75,7 @@ export const useAiStore = create<State>((set, get) => {
   async function maintain(operation: () => Promise<void>) {
     if (get().busy) return;
     const token = ++generation;
-    set({ busy: 'maintenance', error: undefined });
+    set({ busy: 'maintenance', error: undefined, retry: undefined });
     try {
       await operation();
     } catch (e) {
@@ -98,7 +99,7 @@ export const useAiStore = create<State>((set, get) => {
         localStorage.setItem(catalogKey, JSON.stringify(models.filter(m => m.id.startsWith('custom:'))
           .map(({ task, modelId }) => ({ task, modelId }))));
       } catch { saved = false; }
-      set({ models, modelPreferences, storageError: saved ? undefined : 'Preferences apply only to this session.' });
+      set({ models, modelPreferences, error: undefined, retry: undefined, storageError: saved ? undefined : 'Preferences apply only to this session.' });
       void get().refresh();
     },
     async refresh() {
@@ -132,19 +133,27 @@ export const useAiStore = create<State>((set, get) => {
       generation++;
       refreshId++;
       aiEngine.cancel();
-      set({ busy: undefined, downloadProgress: undefined, error: undefined });
+      set({ busy: undefined, downloadProgress: undefined, error: undefined, retry: undefined });
     },
-    async run(job, scan) {
+    async run(job, scan, clear) {
       const { originalBuffer, inspectResult } = useWorkspaceStore.getState();
       if (!originalBuffer || !inspectResult || get().busy || (job === 'pii' && !scan?.ocr && !scan?.vision)) return;
       const token = ++generation;
       const current = () => token === generation && useWorkspaceStore.getState().originalBuffer === originalBuffer;
       const preferences = get().modelPreferences;
+      let task: AiTaskId = job === 'pii' ? scan?.vision ? 'pii-vision' : 'pii-ocr' : job;
       const progress = (downloadProgress: ModelDownloadProgress) => {
-        if (current() && get().busy === job) set({ downloadProgress });
+        if (current() && get().busy === job) {
+          task = downloadProgress.task;
+          set({ downloadProgress });
+        }
       };
-      set({ busy: job, error: undefined, downloadProgress: undefined });
+      set({ busy: job, error: undefined, retry: undefined, downloadProgress: undefined });
       try {
+        if (clear) {
+          await aiEngine.clearModelCache(clear, { preferences });
+          if (!current()) return;
+        }
         if (job === 'ai-detect') {
           const aiDetectionResult = await aiEngine.runAiDetection(originalBuffer, {
             preferences, metadata: inspectResult.metadata, markers: inspectResult.evidence.aiMarkers,
@@ -161,7 +170,7 @@ export const useAiStore = create<State>((set, get) => {
           if (current()) set({ piiScanResult });
         }
       } catch (e) {
-        if (current()) set({ error: message(e) + ' Check model compatibility and connectivity, then retry.' });
+        if (current()) set({ error: message(e).slice(0, 320), retry: { job, task, scan } });
       } finally {
         if (current()) {
           set({ busy: undefined, downloadProgress: undefined });
@@ -178,5 +187,5 @@ useWorkspaceStore.subscribe((next, prev) => {
   const state = useAiStore.getState();
   if (state.busy && state.busy !== 'maintenance') state.cancel();
   useAiStore.setState({ aiDetectionResult: undefined, aiDepthResult: undefined, depthBlob: undefined,
-    piiScanResult: undefined, error: undefined });
+    piiScanResult: undefined, error: undefined, retry: undefined });
 });

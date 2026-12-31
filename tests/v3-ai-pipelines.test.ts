@@ -4,7 +4,7 @@ import { evaluateDetection, runAiDetection } from '../src/core/ai/aiImageDetecto
 import { normalizeDepth, runDepthEstimation, sampleRelativeDepth } from '../src/core/ai/depthEstimator';
 import { extractPii, piiBoxesToRedactionStrokes, runPiiScan } from '../src/core/ai/piiDetector';
 import {
-  clearModelCache, disposeAllPipelines, getCapabilities, resolveModel,
+  clearModelCache, disposeAllPipelines, getCapabilities, resolveModel, wasmThreads,
 } from '../src/core/ai/runtime';
 import { redactPixels } from '../src/core/redaction/redactPixels';
 import { aiEngine } from '../src/workers/aiWorkerClient';
@@ -37,19 +37,27 @@ vi.mock('tesseract.js', () => ({
   createWorker: async () => ({ recognize: mocks.recognize, terminate: mocks.terminate }),
 }));
 
+const adapter = { features: new Set(['shader-f16']), limits: { maxBufferSize: 256 * 1024 ** 2, maxStorageBufferBindingSize: 128 * 1024 ** 2 } };
+function gpu() {
+  vi.stubGlobal('navigator', { gpu: { requestAdapter: async () => adapter } });
+}
+function tensor(data: number[], dims = [1, data.length]) {
+  return { type: 'float32', dims, data: new Float32Array(data), dispose: vi.fn() };
+}
+const processor = async () => ({ pixel_values: tensor([1]) });
+
 beforeEach(() => {
   mocks.pipeline.mockImplementation(async (task, _model, options) => {
     options.progress_callback({ status: 'progress_total', progress: 50, loaded: 10, total: 20 });
     return Object.assign(async () => {
-      if (task === 'depth-estimation') return { predicted_depth: { data: [-2, 0, 2, 6] } };
       if (task === 'object-detection') return [
         { label: 'person', score: 0.9, box: { xmin: -1, ymin: 1, xmax: 5, ymax: 4 } },
         { label: 'car', score: 1 },
       ];
       return [{ label: 'AI generated', score: 0.4 }, { label: 'REAL', score: 0.6 }];
-    }, { dispose: mocks.dispose, model: async () => ({
-      logits: { data: [Math.log(0.4 / 0.6)], dispose: vi.fn() },
-    }) });
+    }, { dispose: mocks.dispose, processor, model: async () => task === 'depth-estimation'
+      ? { predicted_depth: tensor([-2, 0, 2, 6], [1, 2, 2]) }
+      : { logits: tensor([Math.log(0.4 / 0.6)]) } });
   });
 });
 
@@ -76,8 +84,8 @@ it('resolves the MIT default, backend-specific SMOGY and validated custom models
 });
 
 it('converts a single logit, blends full frame and native 384px pixels, and warns below 0.45 bpp', async () => {
-  const model = vi.fn().mockResolvedValueOnce({ logits: { data: [Math.log(4)], dispose: vi.fn() } })
-    .mockResolvedValueOnce({ logits: { data: [-Math.log(4)], dispose: vi.fn() } });
+  const model = vi.fn().mockResolvedValueOnce({ logits: tensor([Math.log(4)]) })
+    .mockResolvedValueOnce({ logits: tensor([-Math.log(4)]) });
   mocks.pipeline.mockResolvedValueOnce({ model, dispose: mocks.dispose });
   const width = 800, height = 640;
   const data = new Uint8ClampedArray(width * height * 4);
@@ -98,10 +106,14 @@ it('converts a single logit, blends full frame and native 384px pixels, and warn
 });
 
 it('aligns reversed face labels across 224px passes and skips a crop at 512px', async () => {
-  const classifier = vi.fn().mockResolvedValueOnce([{ label: 'Realism', score: .6 }, { label: 'Deepfake', score: .4 }])
-    .mockResolvedValueOnce([{ label: 'Deepfake', score: .9 }, { label: 'Realism', score: .1 }])
-    .mockResolvedValueOnce([{ label: 'Deepfake', score: .65 }, { label: 'Realism', score: .35 }]);
-  mocks.pipeline.mockResolvedValueOnce(Object.assign(classifier, { dispose: mocks.dispose }));
+  const classifier = vi.fn().mockResolvedValueOnce({ logits: tensor([Math.log(.6), Math.log(.4)]) })
+    .mockResolvedValueOnce({ logits: tensor([Math.log(.1), Math.log(.9)]) })
+    // Keep the exact verdict boundary above float32 logit rounding error.
+    .mockResolvedValueOnce({ logits: { ...tensor([]), dims: [1, 2], type: 'float64',
+      data: new Float64Array([Math.log(.35), Math.log(.65)]) } });
+  const prepare = vi.fn(processor);
+  mocks.pipeline.mockResolvedValueOnce({ processor: prepare, dispose: mocks.dispose,
+    model: Object.assign(classifier, { config: { id2label: ['Realism', 'Deepfake'] } }) });
   const prefs = { selectedPresetIds: { 'ai-detect': 'deepfake-face-v2' }, customOverrides: {} };
   const scan = (width: number) => runAiDetection({ width, height: 640, data: new Uint8ClampedArray(width * 640 * 4) },
     { ...options, preferences: prefs, metadata: { fileSizeBytes: width * 36, format: 'jpeg',
@@ -109,7 +121,7 @@ it('aligns reversed face labels across 224px passes and skips a crop at 512px', 
   const both = await scan(640);
   expect(both.aiProbability).toBeCloseTo(.6);
   expect(both.cropSize).toBe(224);
-  expect(classifier.mock.calls[1]![0]).toMatchObject({ width: 224, height: 224 });
+  expect(prepare).toHaveBeenNthCalledWith(2, [expect.objectContaining({ width: 224, height: 224 })]);
   expect(both.caveats.join(' ')).not.toContain('Low bitrate');
   const small = await scan(512);
   expect(small.cropScore).toBeUndefined();
@@ -120,15 +132,17 @@ it('aligns reversed face labels across 224px passes and skips a crop at 512px', 
 it('requires shader-f16 and survives an adapter rejection', async () => {
   const requestAdapter = vi.fn().mockRejectedValueOnce(new Error())
     .mockResolvedValueOnce({ features: new Set() })
-    .mockResolvedValueOnce({ features: new Set(['shader-f16']) });
+    .mockResolvedValueOnce({ ...adapter, limits: { ...adapter.limits, maxBufferSize: 1 } })
+    .mockResolvedValueOnce(adapter);
   vi.stubGlobal('navigator', { gpu: { requestAdapter } });
+  expect((await getCapabilities()).backend).toBe('wasm');
   expect((await getCapabilities()).backend).toBe('wasm');
   expect((await getCapabilities()).backend).toBe('wasm');
   expect((await getCapabilities()).backend).toBe('webgpu');
 });
 
 it('retries failed GPU initialization once with the WASM model precision', async () => {
-  vi.stubGlobal('navigator', { gpu: { requestAdapter: async () => ({ features: new Set(['shader-f16']) }) } });
+  gpu();
   mocks.pipeline.mockRejectedValueOnce(new Error('GPU unavailable'));
   expect((await runDepthEstimation(pixels)).backend).toBe('wasm');
   expect((await runDepthEstimation(pixels)).backend).toBe('wasm');
@@ -263,4 +277,89 @@ it('cancels outstanding RPCs without detaching workspace pixels', async () => {
   await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
   expect(terminate).toHaveBeenCalledOnce();
   expect(pixels.data.byteLength).toBe(16);
+});
+
+it('releases invalid GPU tensors and session before retrying ViT and remembers WASM', async () => {
+  gpu();
+  const logits = tensor([NaN]), dispose = vi.fn();
+  const model = vi.fn().mockResolvedValue({ logits });
+  mocks.pipeline.mockResolvedValueOnce({ model, dispose });
+  expect((await runAiDetection(pixels)).backend).toBe('wasm');
+  expect((await runAiDetection(pixels)).backend).toBe('wasm');
+  expect(logits.dispose).toHaveBeenCalledBefore(dispose);
+  expect(dispose.mock.invocationCallOrder[0]).toBeLessThan(mocks.pipeline.mock.invocationCallOrder[1]!);
+  expect(mocks.pipeline.mock.calls.map(call => [call[2].device, call[2].dtype]))
+    .toEqual([['webgpu', 'fp16'], ['wasm', 'fp32']]);
+});
+
+it('reads GPU half bits through ORT and keeps finite ViT results on WebGPU', async () => {
+  gpu();
+  const getData = vi.fn(async () => new Uint16Array([0xbc00]));
+  const logits = { ort_tensor: { type: 'float16', dims: [1, 1], getData }, dispose: vi.fn() };
+  mocks.pipeline.mockResolvedValueOnce({ model: async () => ({ logits }), dispose: mocks.dispose });
+  const result = await runAiDetection(pixels);
+  expect(result.backend).toBe('webgpu');
+  expect(result.aiProbability).toBeCloseTo(1 / (1 + Math.E));
+  expect(getData).toHaveBeenCalledOnce();
+  expect(logits.dispose).toHaveBeenCalledOnce();
+});
+
+it('rejects infinite depth before interpolation and releases all tensors', async () => {
+  gpu();
+  const predicted_depth = tensor([0, Infinity], [1, 1, 2]), pixel_values = tensor([0]);
+  const dispose = vi.fn();
+  mocks.pipeline.mockResolvedValueOnce({ processor: async () => ({ pixel_values }),
+    model: async () => ({ predicted_depth }), dispose });
+  expect((await runDepthEstimation(pixels)).backend).toBe('wasm');
+  expect(predicted_depth.dispose).toHaveBeenCalledBefore(dispose);
+  expect(pixel_values.dispose).toHaveBeenCalledBefore(dispose);
+});
+
+it('purges a corrupt cached model once before reloading', async () => {
+  const key = new Request('https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/main/onnx/model_quantized.onnx');
+  const remove = vi.fn().mockResolvedValue(true);
+  vi.stubGlobal('caches', { open: async () => ({ keys: async () => [key, new Request('https://huggingface.co/other')], delete: remove }) });
+  mocks.pipeline.mockRejectedValueOnce(new Error('Protobuf parsing failed'));
+  expect((await runDepthEstimation(pixels, options)).backend).toBe('wasm');
+  expect(remove).toHaveBeenCalledExactlyOnceWith(key);
+  expect(mocks.pipeline).toHaveBeenCalledTimes(2);
+});
+
+it('caps mobile, low memory and nonisolated WASM threads', () => {
+  const phone = { hardwareConcurrency: 12, userAgent: 'Android' };
+  expect(wasmThreads(phone, true)).toBe(2);
+  expect(wasmThreads({ ...phone, deviceMemory: 4 }, true)).toBe(1);
+  expect(wasmThreads(phone, false)).toBe(1);
+});
+
+it('retries malformed Swin logits with q8, then releases the model before depth', async () => {
+  gpu();
+  const preferences = { selectedPresetIds: { 'ai-detect': 'smogy-swin' }, customOverrides: {} };
+  const dispose = vi.fn();
+  const classifier = (logits: ReturnType<typeof tensor>) => Object.assign(async () => ({ logits }),
+    { config: { id2label: { 0: 'AI', 1: 'Camera' } } });
+  mocks.pipeline.mockResolvedValueOnce({ processor, model: classifier(tensor([0])), dispose: vi.fn() })
+    .mockResolvedValueOnce({ processor, model: classifier(tensor([Math.log(3), 0])), dispose });
+  const result = await runAiDetection(pixels, { preferences });
+  expect(result.aiProbability).toBeCloseTo(.75);
+  expect(result.backend).toBe('wasm');
+  expect(mocks.pipeline.mock.calls.map(call => call[2].dtype)).toEqual(['q4f16', 'q8']);
+  await runDepthEstimation(pixels);
+  expect(dispose.mock.invocationCallOrder[0]).toBeLessThan(mocks.pipeline.mock.invocationCallOrder[2]!);
+});
+
+it('reports both attempts when the device is lost and WASM also fails', async () => {
+  gpu();
+  const dispose = vi.fn();
+  mocks.pipeline.mockResolvedValueOnce({ model: vi.fn().mockRejectedValue(new Error('device lost')), dispose })
+    .mockRejectedValueOnce(new Error('offline'));
+  await expect(runAiDetection(pixels)).rejects.toThrow(/WebGPU → WASM.*device lost.*offline/);
+  expect(dispose).toHaveBeenCalledOnce();
+});
+
+it('resizes the validated relative depth map to source coordinates', async () => {
+  mocks.pipeline.mockResolvedValueOnce({ processor, dispose: vi.fn(),
+    model: async () => ({ predicted_depth: tensor([0, 1], [1, 1, 2]) }) });
+  const depth = await runDepthEstimation({ width: 4, height: 1, data: new Uint8ClampedArray(16) }, options);
+  expect([...depth.normalizedDepth]).toEqual([0, .25, .75, 1]);
 });

@@ -41,8 +41,8 @@ function Breakdown({ result }: { result?: AiDetectionResult }) {
   return <section className="space-y-2">
     <h3 className="font-semibold">{t('2 · Visual Classifier Breakdown')}</h3>
     {!result ? <p className="text-xs text-ink-secondary">Run a local check to analyze the full frame. Images wider and taller than 512 px also get a native center crop.</p> : <>
-      <p className="font-mono text-xs">{name ?? result.modelId} · {result.backend === 'webgpu' ?
-        'WebGPU' : 'WASM'} · {Math.round(result.durationMs)} ms</p>
+      <p className="font-mono text-xs">{name ?? result.modelId} · <span className="rounded-control bg-surface-2 px-1.5 py-0.5 font-semibold">{result.backend === 'webgpu' ?
+        'WebGPU' : 'WASM'}</span> · {Math.round(result.durationMs)} ms</p>
       <dl className="grid grid-cols-2 gap-2">
         <div className="rounded-control bg-surface-2 p-3"><dt className="text-xs">{t('Global frame')}</dt>
           <dd className="font-mono text-lg">{result.globalScore == null ? '—' : percent(result.globalScore)}</dd></div>

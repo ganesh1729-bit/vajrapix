@@ -10,8 +10,8 @@ import { PanelCard } from '../../components/common/PanelCard';
 import type { AiDepthResult } from '../../types/v3';
 
 function Runtime({ result }: { result: AiDepthResult }) {
-  return <p className="font-mono text-xs [overflow-wrap:anywhere]">{result.modelId} · {result.backend === 'webgpu' ?
-    'WebGPU' : 'WASM'} · {Math.round(result.durationMs)} ms</p>;
+  return <p className="font-mono text-xs [overflow-wrap:anywhere]">{result.modelId} · <span className="rounded-control bg-surface-2 px-1.5 py-0.5 font-semibold">{result.backend === 'webgpu' ?
+    'WebGPU' : 'WASM'}</span> · {Math.round(result.durationMs)} ms</p>;
 }
 
 export function Depth({ send }: { send: () => void }) {

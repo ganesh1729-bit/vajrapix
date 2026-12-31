@@ -1,3 +1,4 @@
+import { AiError } from './AiError';
 import { useLanguage } from '../../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
@@ -83,7 +84,8 @@ export function ModelSettings() {
       <ActionButton size="sm" disabled={!!busy} onClick={() => void clearModelCache()}>{t('Clear All Cached Models')}</ActionButton>
     </div>
     {busy && <p role="status">{busy === 'maintenance' ? 'Updating local storage…' : 'Wait for processing to finish before switching models.'}</p>}
-    {(error || storageError) && <p role="alert" className="text-danger">{error || storageError}</p>}
+    <AiError />
+    {!error && storageError && <p role="alert" className="text-danger">{storageError}</p>}
     {(Object.keys(titles) as AiTaskId[]).map(task => <Picker key={task} task={task} />)}
   </div>;
 }

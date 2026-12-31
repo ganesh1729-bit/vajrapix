@@ -1,3 +1,4 @@
+import { AiError } from './AiError';
 import { useLanguage } from '../../i18n';
 import { useEffect } from 'react';
 import { useAiStore, cacheKey, chosen } from '../../store/useAiStore';
@@ -17,7 +18,7 @@ export function AiRun({ task, vision, ocr, disabled }: {
   task: 'ai-detect' | 'depth' | 'pii'; vision?: boolean; ocr?: boolean; disabled?: boolean;
 }) {
   const { t } = useLanguage();
-  const { refresh, run, busy, cancel, downloadProgress: progress, error, modelCacheStatus, modelPreferences } = useAiStore();
+  const { refresh, run, busy, cancel, downloadProgress: progress, modelCacheStatus, modelPreferences } = useAiStore();
   useEffect(() => { void refresh(); }, [refresh]);
   const cached = (id: AiTaskId) => modelCacheStatus[cacheKey(chosen(modelPreferences, id))]?.cached;
   const percent = Math.min(100, Math.max(0, Math.round(progress?.progress || 0)));
@@ -31,6 +32,6 @@ export function AiRun({ task, vision, ocr, disabled }: {
       onClick={() => void run(task, { vision: !!vision, ocr: !!ocr })}>
       {task === 'pii' ? t('Scan for PII') : cached(task) ? t('Run Locally · Cached') : t('Download & Run Locally')}
     </ActionButton>}
-    {error && <p role="alert" className="text-danger [overflow-wrap:anywhere]">{error}</p>}
+    <AiError job={task} />
   </div>;
 }

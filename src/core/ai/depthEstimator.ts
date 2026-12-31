@@ -1,5 +1,7 @@
 import type { AiDepthResult } from '../../types/v3';
-import { getPipeline, toRawImage, type ImageInput, type ModelOptions, type Progress } from './runtime';
+import { withPipeline, toRawImage, type ImageInput, type ModelOptions, type Progress } from './runtime';
+
+import { disposeTensors, readOutput } from './tensorOutput';
 
 const inferno = [
   [0, 0, 4], [31, 12, 72], [85, 15, 109], [136, 34, 106], [186, 54, 85],
@@ -52,8 +54,39 @@ export function sampleRelativeDepth(
 export async function runDepthEstimation(input: ImageInput, options: ModelOptions = {}, emit?: Progress): Promise<AiDepthResult> {
   const start = performance.now();
   const image = await toRawImage(input);
-  const { pipe, modelId, backend } = await getPipeline('depth', options, emit);
-  const { predicted_depth } = await pipe(image);
-  const depth = normalizeDepth(predicted_depth.data as Float32Array, image.width, image.height);
-  return { ...depth, modelId, backend, durationMs: performance.now() - start };
+  const { values, dims, modelId, backend } = await withPipeline('depth', options, emit, async ({ pipe, modelId, backend }) => {
+    const inputs = await pipe.processor([image]);
+    try {
+      const outputs = await pipe.model(inputs);
+      try {
+        return { ...await readOutput(outputs.predicted_depth, 'depth'), modelId, backend };
+      } finally {
+        disposeTensors(outputs);
+      }
+    } finally {
+      disposeTensors(inputs);
+    }
+  });
+  const { width, height } = image;
+  const map = resizeDepth(values, dims.at(-1)!, dims.at(-2)!, width, height);
+  return { ...normalizeDepth(map, width, height), modelId, backend, durationMs: performance.now() - start };
+}
+
+// Bilinear sampling at pixel centers, without a second full-resolution ORT tensor.
+function resizeDepth(src: Float32Array | Float64Array, w: number, h: number, width: number, height: number) {
+  if (w === width && h === height) return src;
+  const out = src instanceof Float64Array ? new Float64Array(width * height) : new Float32Array(width * height);
+  for (let y = 0; y < height; y++) {
+    const sy = Math.max(0, (y + 0.5) * h / height - 0.5);
+    const row = Math.floor(sy), dy = sy - row;
+    const top = row * w, bottom = Math.min(row + 1, h - 1) * w;
+    for (let x = 0; x < width; x++) {
+      const sx = Math.max(0, (x + 0.5) * w / width - 0.5);
+      const left = Math.floor(sx), right = Math.min(left + 1, w - 1), dx = sx - left;
+      const a = src[top + left]! * (1 - dx) + src[top + right]! * dx;
+      const b = src[bottom + left]! * (1 - dx) + src[bottom + right]! * dx;
+      out[y * width + x] = a * (1 - dy) + b * dy;
+    }
+  }
+  return out;
 }

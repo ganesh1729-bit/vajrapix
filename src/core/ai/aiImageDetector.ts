@@ -3,7 +3,9 @@ import { COMMUNITY_MODEL_ID } from './modelRegistry';
 import { assertionMarkers, signals } from './signals';
 import type { InspectResult, ParsedMetadata } from '../../types/metadata';
 import type { AiDetectionResult } from '../../types/v3';
-import { getPipeline, toRawImage, type ImageInput, type ModelOptions, type Progress } from './runtime';
+import { withPipeline, toRawImage, type ImageInput, type ModelOptions, type Progress } from './runtime';
+
+import { disposeTensors, readOutput } from './tensorOutput';
 
 export interface DetectionOptions extends ModelOptions {
   metadata?: ParsedMetadata;
@@ -37,30 +39,40 @@ export function evaluateDetection(classifierScores: AiDetectionResult['classifie
 export async function runAiDetection(input: ImageInput, options: DetectionOptions = {}, emit?: Progress): Promise<AiDetectionResult> {
   const start = performance.now();
   const image = await toRawImage(input);
-  const { pipe, modelId, backend } = await getPipeline('ai-detect', options, emit);
-  const community = modelId === COMMUNITY_MODEL_ID;
-  async function classify(frame: typeof image): Promise<AiDetectionResult['classifierScores']> {
-    if (!community) return pipe(frame, { top_k: null });
-    // Single-logit binary classifier. Softmax over one value would always return 1.
-    const pixel_values = await communityInput(frame);
-    try {
-      const { logits } = await pipe.model({ pixel_values });
+  const { modelId, backend, global, crop, size } = await withPipeline('ai-detect', options, emit, async context => {
+    const { pipe, modelId, backend } = context;
+    const community = modelId === COMMUNITY_MODEL_ID;
+    async function classify(frame: typeof image): Promise<AiDetectionResult['classifierScores']> {
+      const inputs = community ? { pixel_values: await communityInput(frame) } : await pipe.processor([frame]);
       try {
-        const logit = Number(logits.data[0]);
-        if (logits.data.length !== 1 || !Number.isFinite(logit)) throw new Error('Unexpected ViT output.');
-        const score = 1 / (1 + Math.exp(-logit));
-        return [{ label: 'AI', score }, { label: 'Camera', score: 1 - score }];
+        const outputs = await pipe.model({ pixel_values: inputs.pixel_values });
+        try {
+          const labels = (pipe.model.config as { id2label?: Record<number, string> })?.id2label;
+          const count = community ? 1 : Object.keys(labels ?? {}).length || undefined;
+          const { values } = await readOutput(outputs.logits, 'logits', count);
+          if (community) {
+            const score = 1 / (1 + Math.exp(-values[0]!));
+            return [{ label: 'AI', score }, { label: 'Camera', score: 1 - score }];
+          }
+          if (values.length < 2) throw new Error('Expected multiple class logits');
+          let max = -Infinity;
+          for (const value of values) max = Math.max(max, value);
+          const weights = Array.from(values, value => Math.exp(value - max));
+          const total = weights.reduce((sum, w) => sum + w, 0);
+          return weights.map((weight, i) => ({ label: labels?.[i] ?? 'LABEL_' + i, score: weight / total }))
+            .sort((a, b) => b.score - a.score);
+        } finally {
+          disposeTensors(outputs);
+        }
       } finally {
-        logits.dispose();
+        disposeTensors(inputs);
       }
-    } finally {
-      pixel_values.dispose();
     }
-  }
-
-  const global = await classify(image);
-  const size = community ? 384 : 224;
-  const crop = image.width > 512 && image.height > 512 ? await classify(nativeCenter(image, size)) : undefined;
+    const global = await classify(image);
+    const size = community ? 384 : 224;
+    const crop = image.width > 512 && image.height > 512 ? await classify(nativeCenter(image, size)) : undefined;
+    return { global, crop, size, modelId, backend };
+  });
   // Align by label because the pipeline sorts each pass independently.
   const scores = crop ? global.map(({ label, score }) => ({
     label, score: 0.6 * score + 0.4 * (crop.find(item => item.label === label)?.score ?? score),

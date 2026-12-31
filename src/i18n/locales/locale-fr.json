@@ -359,5 +359,14 @@
   "Original → changed bytes": "Original → octets modifiés",
   "Frequency / bit index": "Fréquence / indice du bit",
   "Near → far": "Proche → loin",
-  "Example score": "Score d’exemple"
+  "Example score": "Score d’exemple",
+  "native.get": "Obtenir l’application",
+  "native.trust": "Outils hors ligne · 0 o envoyé · Même moteur local",
+  "native.releases": "Versions et sommes de contrôle",
+  "native.notes": "Vérification et installation",
+  "native.verify": "Comparez le SHA-256 du fichier à SHA256SUMS.txt avant de l’ouvrir. En cas d’écart, arrêtez.",
+  "native.prompts": "SmartScreen ou Gatekeeper peuvent signaler les versions non signées. Android peut demander l’autorisation des sources inconnues. Un APK doit être signé avant installation.",
+  "native.local": "0 o envoyé · Sur votre appareil · Hors ligne",
+  "native.models": "Les modèles IA facultatifs se téléchargent à la demande. Votre photo reste sur cet appareil.",
+  "native.error": "Ouverture ou enregistrement impossible. Vérifiez les autorisations et réessayez."
 }

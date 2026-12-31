@@ -8,6 +8,10 @@
 @import "@fontsource/jetbrains-mono/600.css";
 @import "tailwindcss";
 
+.native #root, .native .mobile-drawer {
+  padding-block: env(safe-area-inset-top, 0px) env(safe-area-inset-bottom, 0px);
+}
+
 /* ── Runtime Theme Variables (Warm Paper Light default) ── */
 :root {
   --surface-0: #f3f1ea;

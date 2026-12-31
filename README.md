@@ -2,7 +2,7 @@
 
 Inspect a photo’s origins, remove private details, and lock the original in an encrypted vault, all in your browser.
 
-[Open Vajrapix](https://vajrapix.agarwalganeshjindal825.workers.dev)
+[Open Vajrapix](https://vajrapix.app)
 
 <img src="./public/social.png" width="100%" alt="Vajrapix — Inspect, verify, and lock any photo locally. Zero uploads. No account. Every pixel stays on your device." />
 
@@ -12,6 +12,18 @@ Inspect a photo’s origins, remove private details, and lock the original in an
 2. **Investigate.** Start with Inspector, then use the Guided Forensics Lab to examine anything unusual. Browser workers process the image in memory, using WebAssembly where needed.
 3. **Prepare a copy.** Sanitize metadata, redact visible details, or encrypt the original. Check the preview and the output scan before sharing.
 4. **Export.** Save a clean photo, a `.vj` vault, or an offline forensic case report.
+
+## Native Apps (Desktop & Android)
+
+Install Node 24, stable Rust and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS. Run `npm ci`, then `npm run tauri:dev` for development or `npm run tauri:build` for local installers. Windows builds NSIS and MSI, Linux builds AppImage and deb, and macOS builds a DMG for the current architecture.
+
+For Android, set up the SDK, NDK and JDK 17, then run `npx tauri android init --ci`, `node scripts/android-intents.mjs` and `npx tauri android build --apk --target aarch64 armv7 x86_64`. The generated project is ignored. Reapply the intent script after regenerating it.
+
+The native shell uses the same local workers and optional on-demand model downloads as the website. It skips service worker registration. COOP and COEP enable isolated workers where the WebView supports them. Other devices use single-threaded WASM. GPU and image codec support depend on the WebView.
+
+Push a matching version tag such as `v5.0.0` to build all seven installers and create a draft GitHub Release with `SHA256SUMS.txt`. Manual runs on branches produce workflow artifacts only. Desktop packages are unsigned. Set all four optional Actions secrets for Android signing — `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`. Otherwise the APK is labeled unsigned and needs signing before installation.
+
+Until publication, website download links go to [Releases](https://github.com/ganesh1729-bit/vajrapix/releases). After publishing, build the site with `VITE_NATIVE_RELEASE=v5.0.0` to enable matching direct links. Set `VITE_SIGNED_APK=true` only when the signed APK is available.
 
 ## Feature overview through v4.1
 

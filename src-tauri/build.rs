@@ -1,3 +1,4 @@
 fn main() {
-  tauri_build::build()
+    println!("cargo:rerun-if-changed=../vercel.json");
+    tauri_build::build()
 }

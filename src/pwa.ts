@@ -1,6 +1,7 @@
 /// <reference types="vite-plugin-pwa/client" />
 import type { registerSW } from 'virtual:pwa-register';
 import { create } from 'zustand';
+import { isNative } from './lib/nativeBridge';
 import { useWorkspaceStore } from './store/useWorkspaceStore';
 
 export const useUpdatePrompt = create(() => ({ available: false, visible: false }));
@@ -11,6 +12,7 @@ export function hasSession(state: ReturnType<typeof useWorkspaceStore.getState>)
 }
 
 export function startUpdates(register: typeof registerSW) {
+  if (isNative()) return;
   const workers = navigator.serviceWorker;
   if (!workers) return;
 

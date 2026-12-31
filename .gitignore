@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-native/
 coverage/
 *.tsbuildinfo
 .env
@@ -9,3 +10,9 @@ coverage/
 
 *.apk
 *.apk.idsig
+src-tauri/target/
+src-tauri/gen/android/
+src-tauri/gen/android/app/build/
+*.idsig
+*.keystore
+*.jks

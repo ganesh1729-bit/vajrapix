@@ -359,5 +359,14 @@
   "Original → changed bytes": "Original → changed bytes",
   "Frequency / bit index": "Frequency / bit index",
   "Near → far": "Near → far",
-  "Example score": "Example score"
+  "Example score": "Example score",
+  "native.get": "Get the app",
+  "native.trust": "Offline tools · 0 B uploaded · Same local engine",
+  "native.releases": "Releases & checksums",
+  "native.notes": "Verification & install notes",
+  "native.verify": "Compare the installer’s SHA-256 with SHA256SUMS.txt before opening. Stop if they differ.",
+  "native.prompts": "SmartScreen or Gatekeeper may flag unsigned builds. Android may ask to install from unknown sources. Unsigned APKs require signing first.",
+  "native.local": "0 B uploaded · Runs on your device · Works offline",
+  "native.models": "Optional AI models download on demand. Your photo stays on your device.",
+  "native.error": "Could not open or save. Check permissions and try again."
 }

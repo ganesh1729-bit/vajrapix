@@ -44,6 +44,7 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 const read = () => current;
+export const translate = (key: Message) => current.t(key);
 export function useLanguage() {
   return useSyncExternalStore(subscribe, read, read);
 }

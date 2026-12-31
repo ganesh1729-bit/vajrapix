@@ -2,6 +2,7 @@ import { useLanguage } from '../../i18n';
 import { Upload } from 'lucide-react';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
+import { isNative } from '../../lib/nativeBridge';
 import { isSupportedImageFile } from '../../utils/format';
 
 const BatchDialog = lazy(() => import('./BatchDialog').then(m => ({ default: m.BatchDialog })));
@@ -132,7 +133,7 @@ export function GlobalDropOverlay() {
             {t('Drop images to process locally')}
           </p>
           <p className="tabular-mono text-xs text-ink-secondary">
-            {t('0 B uploaded · Processed in browser memory only')}
+            {t(isNative() ? 'native.local' : '0 B uploaded · Processed in browser memory only')}
           </p>
         </div>
       </div>

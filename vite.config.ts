@@ -98,14 +98,24 @@ const vaultFileHandler = {
   icons: [{ src: '/vj-file-256x256.png', sizes: '256x256', type: 'image/png' }],
 };
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [
+    // Only the separate Tauri bundle can talk to the in-process binary IPC handler.
+    // Android needs this channel for large replies even when requests use postMessage.
+    mode === 'native' && {
+      name: 'tauri-local-ipc',
+      transformIndexHtml(html) {
+        return html.replace("connect-src 'none';", 'connect-src ipc://localhost http://ipc.localhost;')
+          .replace('initial-scale=1.0', 'initial-scale=1.0, viewport-fit=cover');
+      },
+    },
     { name: 'ai-worker-csp', configureServer: workerHeaders, configurePreviewServer: workerHeaders },
     omitOrtWasm(),
     react(),
     tailwindcss(),
     collectShellScripts(),
     VitePWA({
+      disable: mode === 'native',
       registerType: 'autoUpdate',
       integration: {
         beforeBuildServiceWorker({ workbox }) {
@@ -144,12 +154,13 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       },
     }),
-    verifyCloudflareAssets(),
+    mode !== 'native' && verifyCloudflareAssets(),
   ],
   worker: {
     format: 'es',
   },
   build: {
+    outDir: mode === 'native' ? 'dist-native' : 'dist',
     // Keep small bundled fonts on the same origin under the strict CSP.
     assetsInlineLimit: 0,
     target: 'es2022',
@@ -162,4 +173,4 @@ export default defineConfig({
       ignored: ["**/src-tauri/**"],
     },
   },
-});
+}));

@@ -359,5 +359,14 @@
   "Original → changed bytes": "元データ → 変更したバイト",
   "Frequency / bit index": "周波数 / ビット位置",
   "Near → far": "近い → 遠い",
-  "Example score": "スコア例"
+  "Example score": "スコア例",
+  "native.get": "アプリを入手",
+  "native.trust": "オフラインツール · 送信 0 B · 同じローカルエンジン",
+  "native.releases": "リリースとチェックサム",
+  "native.notes": "検証とインストールの注意点",
+  "native.verify": "開く前にインストーラーの SHA-256 を SHA256SUMS.txt と照合し、不一致なら中止してください。",
+  "native.prompts": "未署名の場合は SmartScreen や Gatekeeper が警告することがあります。Android では提供元不明のアプリの許可を求められる場合があります。APK は事前に署名が必要です。",
+  "native.local": "送信 0 B · 端末上で動作 · オフライン対応",
+  "native.models": "任意の AI モデルは必要に応じて取得します。写真は端末内に残ります。",
+  "native.error": "開くか保存する操作に失敗しました。権限を確認して再試行してください。"
 }
